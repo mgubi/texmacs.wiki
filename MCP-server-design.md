@@ -71,6 +71,7 @@ One participant per file is the **host**: it orders the patches, keeps the state
 - A patch made against an older state is rebased onto the patches since (section 4.4), or refused.
 - **The host's own edits, that is the person's, are applied directly and are never refused.**
 - Cursors of the other participants are shown with their names (`set-user-cursor`).
+- **What is shared**: the body, and the style and initial environment (page, language, packages). The latter live in the editor, not in the document tree, so each shared buffer keeps a small shadow tree `(meta (style ...) (initial ...))` which mirrors them, kept in step by hooks in both directions; patches address it (index 0) or the body (index 1), so that settings go through the same states, rebasing and history as text. References and auxiliary data (numbers, table of contents, bibliography) are not shared: each participant computes them by typesetting.
 
 ### 3.4 Saving
 
