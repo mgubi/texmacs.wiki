@@ -64,6 +64,10 @@ A first list, to discuss:
 - **Security.** A local endpoint must listen on localhost only and require a token; a shared server needs accounts for agents.
 - **Several agents** on one document, and agents which work while nobody has the document open.
 
+## The design
+
+A design which follows approach C, with an API, is on [[MCP server design|MCP-server-design]].
+
 ## Possible steps
 
 1. A design note on the tools and the data format (this page can become it).
