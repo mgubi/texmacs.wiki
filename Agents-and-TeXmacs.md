@@ -15,10 +15,13 @@ What we want:
 
 ## What TeXmacs already has
 
-- **The TeXmacs server and live documents** (`progs/server/server-live.scm`, `progs/client/client-live.scm`): several clients edit one document; changes travel as patches with versions, and each participant's cursor is shown. Accounts and authentication exist, and a server can run locally.
-- **Scheme access to everything** in a buffer: the tree, typesetting, export to PDF and images, version comparison (`Edit > Compare`).
+- **The TeXmacs server and live documents** (`progs/server/server-live.scm`, `progs/client/client-live.scm`): several clients edit one document; changes travel as patches with versions, and each participant's cursor is shown. Accounts and authentication exist, and a server can run locally (`texmacs --server --headless --port N`, see `src/SERVER.md`).
+- **The remote tools** (Tools > Remote tool, manual under `doc/main/remote/`): the user's side of the server, with live documents and a chat (`client-chat.scm`, `server-chat.scm`); a chat is a ready place for an agent participant.
+- **A WebSocket port for the server** (PR #332, still open): the server also listens for WebSockets, so that a TeXmacs in a browser, and in principle a small agent client, can reach it.
+- **Scheme access to everything** in a buffer: the tree, typesetting, export to PDF and images, version comparison (menu Version > Compare, shown when the versioning tool is on; `compare-with-older`, `compare-with-newer`).
 - **Headless runs** of TeXmacs (`texmacs -headless -x ...`), which typeset and export without a window.
-- **The AI plug-ins** (sessions with Claude and other models), and the LSP client, which already speaks a JSON protocol to an external process.
+- **The AI plug-ins**: chat sessions with Claude and other models, and tools of the Tools menu which correct or translate a selection, optionally shown as a comparison whose changes the person accepts or rejects (`plugins/ai/doc/ai-tools.en.tm`): already the "suggestions" idea below, for a selection.
+- **The LSP client**, which already speaks a JSON protocol to an external process.
 
 There is no MCP code yet.
 
@@ -54,7 +57,7 @@ A first list, to discuss:
 ## Open questions
 
 - **Stable addresses.** Paths in the tree shift when someone edits above them. Should the agent address labels and anchors, with paths only as hints checked against a version?
-- **Suggestions or direct edits.** Should the agent's changes arrive as suggestions which the person accepts or rejects (perhaps from `Edit > Compare`), with direct editing as an option per document?
+- **Suggestions or direct edits.** Should the agent's changes arrive as suggestions which the person accepts or rejects (perhaps from the comparison of versions, or from the accept and reject of the AI tools), with direct editing as an option per document?
 - **Undo per participant.** Undoing one's own change should not undo the agent's, and the reverse. Do the live patches record their author?
 - **What the model reads.** The full tree is exact but long; plain text loses the structure. Which compact form? (The Markdown converter could be a start.)
 - **Presence.** The agent's cursor shown like another participant's; a soft claim on a section ("the agent is working on section 3") rather than locks.
