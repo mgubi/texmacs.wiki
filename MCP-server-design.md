@@ -1,6 +1,8 @@
 # MCP server in TeXmacs: design
 
-A proposal, for discussion: how TeXmacs serves the Model Context Protocol (MCP), so that an agent (Claude Code, Claude Desktop, any MCP client) can read, edit and check TeXmacs documents, whether or not the person has them open at the same time. The motivation and the approaches are on [[Agents and TeXmacs|Agents-and-TeXmacs]]; this page is the design that follows from them and from a survey of the code of `upsilon_texmacs` (November 2026). Nothing here is implemented yet.
+A proposal, for discussion: how TeXmacs serves the Model Context Protocol (MCP), so that an agent (Claude Code, Claude Desktop, any MCP client) can read, edit and check TeXmacs documents, whether or not the person has them open at the same time. The motivation and the approaches are on [[Agents and TeXmacs|Agents-and-TeXmacs]]; this page is the design that follows from them and from a survey of the code of `upsilon_texmacs` (November 2026).
+
+**Status (4 November 2026).** Shared files (section 3) are implemented in draft PR [#805](https://github.com/mgubi/texmacs/pull/805), not merged, off by default; the developer note is `src/docs/shared-files.md` on that branch. Section 3 describes what that PR does. The agent part (sections 4 and 5) is not started. A prerequisite, `-headless` in the Cocoa build, is PR [#804](https://github.com/mgubi/texmacs/pull/804).
 
 The design has two parts, each useful without the other:
 
@@ -27,11 +29,11 @@ From a survey of the code:
 | Need | Exists | Missing |
 |---|---|---|
 | Patches and states | the live documents (`utils/relate/live-document.scm`): patches with inverses, states, rebasing (`patch-pull`, `patch-co-pull`) | the same without the server, on ordinary files |
-| Messages between processes | `tm_link` packets (`<length>\n<payload>`), sockets polled on the main thread, `string->object` | a local listener per file (Unix socket, or 127.0.0.1 on Windows) |
+| Messages between processes | `tm_link` packets (`<length>\n<payload>`), sockets polled on the main thread, `string->object` | a local listener (done in #805: `local_link.cpp`, 127.0.0.1 with a token) |
 | Authors and undo | an author on every patch (`new-author`, `with-author`), selective undo which skips other authors' patches when they commute, grouping (`mark-start`, `mark-end`, `mark-cancel`) | an "undo the agent" command |
 | Presence | `set-user-cursor`, `cancel-user-cursor` | names of participants |
 | Proposals | `compare-versions` (`version-both` nodes), `version-retain`, three-way `merge-versions` | proposals made from a patch, not from the clipboard |
-| Running without a window | `-headless` on Qt and Vue, whose event loops keep serving sockets with `-X` | `-headless` is not parsed in the Cocoa build (to check); no reader of standard input |
+| Running without a window | `-headless` on Qt and Vue, whose event loops keep serving sockets with `-headless -X` (not `-q`, which quits after the command line) | `-headless` was ignored by the Cocoa build (fixed in #804); no reader of standard input |
 | JSON | a typed reader and writer (`json_to_typed_tree`, `typed_tree_to_json`), the LSP's JSON-RPC helpers | the MCP layer |
 | Stable references | tree pointers (follow their node through edits), labels | an id registry |
 | Checking and viewing | `tree-search-sections`, `search-labels`, `search-broken-references`, `search-broken-citations`, the log of messages, `print-pages-to-file`, `print-snippet` | errors per buffer (malformed markup gives no message); a page as an image without an external tool |
@@ -44,46 +46,59 @@ Constraints:
 
 ## 3. Shared files
 
-### 3.1 Joining a file
+Implemented in draft PR [#805](https://github.com/mgubi/texmacs/pull/805) (Qt build tested, headless and with a window; Vue and Cocoa need nothing more but are untested; disabled on Windows for now). Turned on by the preference `share-open-files` (off by default; no menu yet). Below, what the PR does, and the decisions made while writing and auditing it.
 
-When a TeXmacs opens a file, it looks for others of the same user which have it open:
+### 3.1 Finding the others
 
-- each open file is recorded in a per-user folder (`$TMPDIR/texmacs-<uid>/shared/`, mode 0700): one entry per file, keyed by its canonical path, with the socket of its host and its participants;
-- if the file is already open elsewhere, the new process **joins**: it gets the current document and state from the host, instead of reading the file;
-- else it opens the file as today and becomes its host.
+- Each shared file has an **entry** in a per-user folder: `texmacs-<uid>/shared/` under `$XDG_RUNTIME_DIR`, `$TMPDIR` or `/tmp`, mode 0700 and owned by the user, else nothing is shared. The folder does not depend on `TEXMACS_HOME_PATH`, so that processes with different homes (as an agent's may have) find each other.
+- An entry is keyed by the canonical path of the file (symbolic links resolved; on macOS the case stored on disk, so `F.TM` and `f.tm` are one file), and holds the host's port, a random token, its process id and whether it is interactive. Entries are created exclusively (`O_EXCL`), mode 0600, and replaced atomically.
+- When a TeXmacs loads a file which has an entry, it **joins**: it gets the document and its state from the host instead of reading the file. Else it loads the file and becomes its host. Joining happens after the usual checks of loading (a very large file, wildcards) and skips the autosave question, since the host has the live content.
 
-The folder does not depend on `TEXMACS_HOME_PATH`, so that processes with different homes (as the agent's may have) find each other.
+### 3.2 The link
 
-### 3.2 The host, and its priority
+- One listener per process, on **127.0.0.1** only (not a Unix socket: one code path for the systems), with a random token per file; the existing TeXmacs server is not involved.
+- Messages are Scheme data in `tm_link` packets, read with `string->object` and **never evaluated**.
+- Limits, so that another local user cannot harm the process: 64 KB before the token is given, 64 MB per packet after; strict length headers; at most 16 unidentified connections, closed after 5 s; at most 4 new connections accepted per poll; the token is compared in constant time.
+- Served on the main thread by a poll every 20 ms (latency about 20-35 ms), which runs only while a file is shared.
 
-One participant per file is the **host**: it orders the patches, keeps the states, and writes the file. Hosting goes by priority:
+### 3.3 The host
 
-1. **an interactive TeXmacs, that is the person, is always the host when it has the file open;**
-2. otherwise a headless one (an agent) hosts; of several, the first to open the file;
-3. when the person opens a file an agent hosts, hosting **moves to the person**: the agent sends its state, pauses for that moment, and goes on as a participant;
-4. when the host closes the file, hosting passes to the next participant by priority; if the host dies, the next one takes over from its own copy, and the patches not yet confirmed are sent again;
-5. two interactive TeXmacs of the same person on one file: the first opened hosts.
+One participant per file is the **host**: it orders the patches, keeps the states and their inverses, and writes the file.
 
-### 3.3 Patches
+1. **An interactive TeXmacs (the person) hosts** a file which only headless ones (agents) had open: when the person opens it, hosting moves to them; the former host sends its state and goes on as a participant. Two interactive TeXmacs on one file: the first one hosts.
+2. **A live host is never taken over** (the goal; an audit found one remaining case, a handover answered too late, being fixed). A process which joins waits at most 500 ms for the host; if the host is alive but busy (a long typesetting, a dialog), the file opens unshared, with a message. An entry is removed only when its host is gone: its process is dead, or its port refuses connections (which also covers a process id reused by another program). An empty or damaged entry is removed after 5 s.
+3. When the host closes the file, the next participant by priority takes over (the host waits at most 1.5 s for it). When the host dies, the participants elect the next one, which hosts from its own copy, keeping the changes it had not sent yet. A participant which cannot reach a busy host keeps its changes and tries again every second, without blocking.
 
-- Every participant sends its modifications to the host as patches made against a state, with its author, in `tm_link` packets over the local socket (no JSON, no login, no encryption: the socket is reachable only by the user).
-- The host applies a patch made against its current state, assigns the next state, and broadcasts it to the others.
-- A patch made against an older state is rebased onto the patches since (section 4.4), or refused.
-- **The host's own edits, that is the person's, are applied directly and are never refused.**
-- Cursors of the other participants are shown with their names (`set-user-cursor`).
-- **What is shared**: the body, and the style and initial environment (page, language, packages). The latter live in the editor, not in the document tree, so each shared buffer keeps a small shadow tree `(meta (style ...) (initial ...))` which mirrors them, kept in step by hooks in both directions; patches address it (index 0) or the body (index 1), so that settings go through the same states, rebasing and history as text. References and auxiliary data (numbers, table of contents, bibliography) are not shared: each participant computes them by typesetting.
+### 3.4 Patches and conflicts
 
-### 3.4 Saving
+- Every participant sends its changes to the host as patches made against a state, with its author, one at a time.
+- The host applies a patch made against its current state, assigns the next state and sends it to all. A patch made against an older state is rebased onto the patches since with `patch-pull`, only when `patch-can-pull?` holds and the result checks (section 4.4); otherwise it is refused.
+- **The host's own changes are applied directly and never refused.** A participant puts its unsent changes back over the host's patches by the same pull and co-pull chain as the host, so both sides compute the same thing and converge.
+- **Nothing is lost silently.** A change of a participant which is refused or cannot be put back is saved in a document `$TEXMACS_HOME_PATH/system/recovered/shared-lost-<time>-<pid>-<n>.tm` (the inserted text, the deleted text, the settings, and a description of structural changes), the footer says so, and an interactive TeXmacs asks whether to open it. These files are pruned after 30 days, keeping the last 50.
 
-Only the host writes the file, with its usual checks and dialogs; a Save in another participant asks the host to save. Autosave runs in the host only.
+### 3.5 What is shared
 
-### 3.5 Undo
+- **The body**, and **the style and the initial environment** (document style, packages, language, page settings). The latter live in the editor rather than in the document tree, so each shared buffer keeps a small shadow tree: the shared tree is `(shared META BODY)`, and a patch addresses the meta part (index 0) or the body (index 1). Settings thus go through the same states, rebasing, history and handover as text.
+- The meta part mirrors the editor's style and initial environment: a cheap hash computed in C++ tells when they changed, and only then are they compared and turned into a patch; a patch received is installed in the editor, which typesets once, and is not sent back.
+- The initial environment is split into 16 groups by the name of the variable, so that two settings added at once do not land at the same place, where one would be refused.
+- **Not shared**: references and auxiliary data (numbers, table of contents, bibliography), which each participant computes by typesetting; and the variables of the window (size, zoom, full screen).
 
-Each process keeps its own undo history. Patches which come from others carry their author, so each person's Undo undoes their own changes (the selective undo of TeXmacs skips the others' patches when they commute). To be checked: how the archiver behaves under a stream of remote patches.
+### 3.6 Saving and closing
 
-### 3.6 Changes from outside TeXmacs
+- Only the host writes the file, with its usual checks; autosave runs in the host only.
+- A Save in a participant first waits until the host has its last changes, then asks the host to save; the participant's buffer is marked saved only if nothing of it is still pending.
+- A participant which closes the file sends its last changes first (waiting at most 1 s); what could not be sent is saved as in 3.4.
+- A participant which becomes host carries out a Save it was waiting for.
 
-A `git pull` or another editor changing the file while it is shared is not solved by this: as today, the host notices it at save time only. A later improvement: a watcher in the host, and a merge (`merge-versions`) with the shared state.
+### 3.7 Undo
+
+Each process keeps its own undo history; patches from others carry their author, so that the selective undo of TeXmacs skips them when they commute. Not yet checked in a window: an undo after a remote patch crashed in a headless run, also with the feature off, so the crash is not caused by it (to be reported).
+
+### 3.8 Not covered
+
+- Changes from outside TeXmacs (a `git pull`, another editor) while a file is shared: the host notices them at save time only, as today. Later: a watcher in the host and a merge (`merge-versions`).
+- Windows (the feature does nothing there until it has a strong random source and exclusive file creation), and file systems without case on Linux.
+- Cursors and names of the other participants, and a menu: next steps.
 
 ## 4. Agents
 
@@ -217,7 +232,7 @@ No evaluation of Scheme or of any code, no plugin sessions, no access to prefere
 
 ## 8. Steps
 
-1. **Shared files** between interactive TeXmacs processes: joining, the host and its priority, patches, saving, cursors. Useful on its own (two windows of the same person on one file), and testable with two headless processes.
+1. **Shared files** between TeXmacs processes: joining, the host and its priority, patches, saving (draft PR #805). Still to do in this step: cursors and names of the participants, a menu.
 2. **`texmacs --mcp`, read only**: the stdin reader, `list_documents`, `open_document`, `get_outline`, `read`, `find`, `get_references`. Usable by an agent to read papers, also those the person has open.
 3. **Editing**: handles, `replace`, `insert`, `delete`, `edit_text`, authors and undo steps, `undo_agent`; direct mode.
 4. **Proposals and modes**, enforced by the host.
