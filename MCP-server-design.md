@@ -40,7 +40,7 @@ From a survey of the code:
 Constraints:
 
 - **One thread.** Scheme and the editor run on the main thread; typesetting, export and rendering block their process while they run. With shared files this is no longer a problem for the person: heavy work runs in the agent's process.
-- **The live documents' client can drop its own local edits** when a rebase fails. With shared files that must never happen to the person (section 4.4).
+- **The live documents' client can drop its own local edits** when a rebase fails. With shared files that must never happen to the person (section 4.4, where a study of the rebasing is summed up).
 
 ## 3. Shared files
 
@@ -117,9 +117,25 @@ The person chooses the mode for each file from a menu; the default is propose fo
 - The agent's patch then goes to the host, which may still have to rebase it onto edits the person made in the meantime (4.4).
 - **One tool call, one undo step**: an edit is all or nothing (`mark-start`, `mark-end`, `mark-cancel`).
 
-### 4.4 Rebasing (being studied)
+### 4.4 Rebasing
 
-When an agent's patch was made against an older state, the host rebases it onto the patches since with the live documents' `patch-pull`, and refuses it when that is not possible or not safe; the agent is told, and reads again. Whether `patch-pull` gives the right result for the cases which matter (edits in the same paragraph, a paragraph deleted or split, rows of a table, a section moved, a burst of typing) and how fast it is, is being measured; where it is not reliable, the host falls back to refusing a patch whose target node changed.
+When an agent's patch was made against an older state, the host rebases it onto the patches since with the live documents' `patch-pull`:
+
+1. **pull only when `patch-can-pull?` says so, else refuse** (`patch-pull` must never be called without it); the agent is told, reads again and retries;
+2. **always check the result** as the live documents do: the rebased patch applies, and the co-pulled inverse leads back to the base with the agent's patch;
+3. **strip `set_cursor`** from patches before sending them: they do not commute with most modifications;
+4. **keep the inverses** of the recent patches in the host's history: computing them is the only part whose cost grows with the document.
+
+A study (November 2026, headless, on the code of `upsilon_texmacs`; 55 written cases and 2,709 random ones) found:
+
+- **never a wrong result**: every patch was either rebased correctly or refused, and every refusal was known in advance by `patch-can-pull?`;
+- **rebased correctly**: edits in different paragraphs, in the same paragraph or the same word at different places, a paragraph inserted or deleted elsewhere, both inserting at the same place (the agent's text goes first, deterministically), rows and columns of a table added or removed, cells, equations (also wrapped in a fraction while the agent types), a tag changed or a paragraph wrapped in `strong`, a section moved elsewhere, and a burst of 50 keystrokes;
+- **refused**: when the person deletes, replaces, splits or joins the node the agent edits (even where a person would see no conflict, e.g. Return pressed far from the agent's edit), deletes the row or section around it, or moves the section containing it; also a double delete of the same word;
+- **cost**: under 1 ms per rebase in practice; about 30 ms to rebase across 1000 patches in a document of 1000 paragraphs, mostly computing inverses.
+
+So refusing is conservative, never lossy. Later improvements: rebasing across a split or join which leaves the agent's text untouched, merging identical deletes, and a test suite of the Scheme side (the C++ side has `patch_test.cpp`).
+
+The live documents' client does the opposite: when a rebase fails it drops its own local changes. Here the host never drops the person's changes; only the agent's patch is refused.
 
 ## 5. The API
 
@@ -190,7 +206,7 @@ No evaluation of Scheme or of any code, no plugin sessions, no access to prefere
 
 ## 7. Open questions
 
-- **Rebasing** (4.4): the study decides between rebasing with `patch-pull` and the coarser refusal.
+- **Merges a person would not want**: `patch-pull` merges an agent's edit and a person's edit of the same word at different places. Should an agent's edit also carry the hash of its node (4.3) and be refused when the person changed that node, even when a rebase is possible?
 - **Proposals saved in the file**: pending proposals are markup in the document, so they are saved with it. Keep them only on screen instead?
 - **Hosting handover** in the middle of a burst of patches, and a host which dies: how much must be confirmed before a patch is final?
 - **What the model reads**: `text` and `markdown` are cheap but lossy; `texmacs` is exact but long. Is a compact exact form needed?
