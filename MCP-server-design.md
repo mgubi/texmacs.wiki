@@ -2,121 +2,128 @@
 
 A proposal, for discussion: how TeXmacs serves the Model Context Protocol (MCP), so that an agent (Claude Code, Claude Desktop, any MCP client) can read, edit and check TeXmacs documents, whether or not the person has them open at the same time. The motivation and the approaches are on [[Agents and TeXmacs|Agents-and-TeXmacs]]; this page is the design that follows from them and from a survey of the code of `upsilon_texmacs` (November 2026). Nothing here is implemented yet.
 
+The design has two parts, each useful without the other:
+
+1. **Shared files**: several TeXmacs processes of the same user can open the same file at once and stay in sync, as live documents do, but with no server.
+2. **`texmacs --mcp`**: a headless TeXmacs which serves MCP over stdio to one agent.
+
+The agent runs its own `texmacs --mcp`; the person works in their own TeXmacs; when both open the same file, they share it.
+
 ## 1. Requirements
 
-1. **Open or not.** The agent works on a document whether the person has it open in a window or not, through the same API.
-2. **No lost work.** An edit by the agent never overwrites a change of the person, and the reverse; a conflict is reported, not resolved silently.
+1. **Open or not.** The agent works on a document whether the person has it open or not, through the same API.
+2. **No lost work.** An edit by the agent never overwrites a change of the person; a conflict is reported, not resolved silently.
 3. **The person stays in control.** They see what the agent does, can refuse it, and can undo their own changes and the agent's separately.
 4. **Structure, not text files.** The agent edits the tree of the document, through TeXmacs, never the `.tm` file behind its back.
 5. **The agent can check its work**: errors, references, how a page looks.
-6. **The window stays responsive.** Nothing heavy runs in the person's TeXmacs while they work.
-7. **Safe by default.** Off until enabled; local only; no evaluation of code.
+6. **The person's window stays responsive.**
+7. **Safe by default**: no evaluation of code; nothing reachable from outside the user's account.
 8. **All three interfaces** (Qt, Cocoa, Vue) and the three systems.
 
 ## 2. What exists, and what does not
 
-From the survey (file references in the code):
+From a survey of the code:
 
 | Need | Exists | Missing |
 |---|---|---|
-| A local listener | the TeXmacs server (all interfaces, its own protocol, login); WebSockets on Qt only (PR #332); Qt's single-instance socket (accepts only `load-buffer`, not on macOS) | a loopback or Unix-socket listener on every interface |
-| JSON | C++ reader and writer with types (`json_to_typed_tree`, `typed_tree_to_json`), Scheme glue, the LSP's JSON-RPC helpers | an MCP layer |
-| Running without a window | `-headless` on Qt and Vue, whose event loops keep serving sockets with `-X` or `-server` | `-headless` is not parsed in the Cocoa build (to check) |
-| Documents without a window | `buffer-load`, `load-buffer :background`, passive views (`view-passive`), `buffer-save` | view-less buffers have no undo and are never "modified": a passive view is needed |
-| Stable references | tree pointers (follow their node through edits; used by the AI translation), embedded `label` and `locus` ids | an id registry; paths are global and shift |
-| Authors and undo | an author on every patch (`new-author`, `set-author`, `with-author`), selective undo which skips the patches of other authors when they commute, grouping (`mark-start`, `mark-end`, `mark-cancel`) | an "undo the agent" command; author names |
-| Proposals | `compare-versions` (`version-both` nodes), `version-retain`, three-way `merge-versions` | a way to propose without the clipboard and the cursor |
-| Concurrency of edits | one thread; the live documents' optimistic states and patch pull (OT-like) | a revision counter per buffer |
-| Presence | `set-user-cursor`, `cancel-user-cursor` | |
-| Checking | `tree-search-sections`, `search-labels`, `search-broken-references`, `search-broken-citations`, the global log of messages (`get-debug-messages`) | errors per buffer; malformed markup gives no message at all |
-| Viewing | `print-pages-to-file` (PDF), `print-snippet` (a subtree as PNG, unverified headless on Cocoa and Vue) | a page as an image without an external rasteriser |
-| Conversion | `convert` from LaTeX and Markdown snippets to trees, and the reverse | |
-| A change of the file on disk | a check of the date at save only | any watcher |
+| Patches and states | the live documents (`utils/relate/live-document.scm`): patches with inverses, states, rebasing (`patch-pull`, `patch-co-pull`) | the same without the server, on ordinary files |
+| Messages between processes | `tm_link` packets (`<length>\n<payload>`), sockets polled on the main thread, `string->object` | a local listener per file (Unix socket, or 127.0.0.1 on Windows) |
+| Authors and undo | an author on every patch (`new-author`, `with-author`), selective undo which skips other authors' patches when they commute, grouping (`mark-start`, `mark-end`, `mark-cancel`) | an "undo the agent" command |
+| Presence | `set-user-cursor`, `cancel-user-cursor` | names of participants |
+| Proposals | `compare-versions` (`version-both` nodes), `version-retain`, three-way `merge-versions` | proposals made from a patch, not from the clipboard |
+| Running without a window | `-headless` on Qt and Vue, whose event loops keep serving sockets with `-X` | `-headless` is not parsed in the Cocoa build (to check); no reader of standard input |
+| JSON | a typed reader and writer (`json_to_typed_tree`, `typed_tree_to_json`), the LSP's JSON-RPC helpers | the MCP layer |
+| Stable references | tree pointers (follow their node through edits), labels | an id registry |
+| Checking and viewing | `tree-search-sections`, `search-labels`, `search-broken-references`, `search-broken-citations`, the log of messages, `print-pages-to-file`, `print-snippet` | errors per buffer (malformed markup gives no message); a page as an image without an external tool |
+| Conversion | `convert` from LaTeX and Markdown snippets, and back | |
 
-Constraints which shape the design:
+Constraints:
 
-- **One thread.** Scheme and the editor run on the main thread; every request has to be handled there, and typesetting, export and rendering block the window while they run.
-- **Agents start MCP servers as subprocesses over stdio**, while the person's TeXmacs is already running, and nothing in TeXmacs reads its own standard input.
+- **One thread.** Scheme and the editor run on the main thread; typesetting, export and rendering block their process while they run. With shared files this is no longer a problem for the person: heavy work runs in the agent's process.
+- **The live documents' client can drop its own local edits** when a rebase fails. With shared files that must never happen to the person (section 4.4).
 
-## 3. Architecture
+## 3. Shared files
 
-```
- agent (MCP client)
-     |  stdio, JSON-RPC (MCP)
- texmacs-mcp  (small bridge program)
-     |  local socket, JSON-RPC, token
-     +-------------------------+
-     |                         |
- the person's TeXmacs      a headless TeXmacs ("worker")
- (owns the documents        (owns the documents nobody has open,
-  open in its windows)       and runs the heavy checks)
-```
+### 3.1 Joining a file
 
-### 3.1 The bridge: `texmacs-mcp`
+When a TeXmacs opens a file, it looks for others of the same user which have it open:
 
-A small program shipped with TeXmacs (C++, no dependency), which the agent starts as its MCP server over stdio:
+- each open file is recorded in a per-user folder (`$TMPDIR/texmacs-<uid>/shared/`, mode 0700): one entry per file, keyed by its canonical path, with the socket of its host and its participants;
+- if the file is already open elsewhere, the new process **joins**: it gets the current document and state from the host, instead of reading the file;
+- else it opens the file as today and becomes its host.
 
-- it finds the running TeXmacs instances (3.3) and forwards each request to the one that owns the document;
-- if none runs, or for a document no instance has open, it starts a headless worker (`texmacs -headless -X --agent`) and stops it after a period without requests;
-- it carries no logic of documents: the MCP tools are implemented inside TeXmacs, in Scheme, so that every interface and both modes share them.
+The folder does not depend on `TEXMACS_HOME_PATH`, so that processes with different homes (as the agent's may have) find each other.
 
-### 3.2 The agent endpoint in TeXmacs
+### 3.2 The host, and its priority
 
-Each TeXmacs can open an **agent endpoint**:
+One participant per file is the **host**: it orders the patches, keeps the states, and writes the file. Hosting goes by priority:
 
-- a Unix-domain socket (macOS, Linux) with mode 0600, or a TCP port on 127.0.0.1 (Windows), never another interface;
-- served on the main thread: the listening socket is polled by a link processor (`add_link_processor`), as the LSP client does, on Qt, Cocoa and Vue alike; no reader thread touches Scheme;
-- messages are newline-delimited JSON-RPC (as MCP over stdio), parsed with the typed JSON converter;
-- each request is handled in one go, with a time budget; a heavy request is either sent to the worker or answered with a "busy" error, never left to freeze the window.
+1. **an interactive TeXmacs, that is the person, is always the host when it has the file open;**
+2. otherwise a headless one (an agent) hosts; of several, the first to open the file;
+3. when the person opens a file an agent hosts, hosting **moves to the person**: the agent sends its state, pauses for that moment, and goes on as a participant;
+4. when the host closes the file, hosting passes to the next participant by priority; if the host dies, the next one takes over from its own copy, and the patches not yet confirmed are sent again;
+5. two interactive TeXmacs of the same person on one file: the first opened hosts.
 
-### 3.3 Discovery and authentication
+### 3.3 Patches
 
-Each endpoint writes a file `$TEXMACS_HOME_PATH/system/agent/<pid>.json` (mode 0600): the socket, a random token, the process id, the interface, the version, and whether it has windows. The bridge reads these files, drops those of dead processes, and sends the token with its first request. Only the user who owns the home folder can read the token.
+- Every participant sends its modifications to the host as patches made against a state, with its author, in `tm_link` packets over the local socket (no JSON, no login, no encryption: the socket is reachable only by the user).
+- The host applies a patch made against its current state, assigns the next state, and broadcasts it to the others.
+- A patch made against an older state is rebased onto the patches since (section 4.4), or refused.
+- **The host's own edits, that is the person's, are applied directly and are never refused.**
+- Cursors of the other participants are shown with their names (`set-user-cursor`).
 
-### 3.4 Who owns a document
+### 3.4 Saving
 
-**One file, one owner.** A document is edited in exactly one TeXmacs at a time, as a buffer:
+Only the host writes the file, with its usual checks and dialogs; a Save in another participant asks the host to save. Autosave runs in the host only.
 
-1. if an instance has the file open (in a window, or in the background), that instance owns it;
-2. else, if the person's TeXmacs runs, the document is opened there in the background (`load-buffer :background`), with no window, so that if the person then opens it they get the same buffer with the agent's changes;
-3. else the worker opens it.
+### 3.5 Undo
 
-The agent never writes a `.tm` file directly; saving goes through `buffer-save` of the owner. When the person opens a file which the worker owns, the worker saves and closes it first (the owners coordinate through the discovery files).
+Each process keeps its own undo history. Patches which come from others carry their author, so each person's Undo undoes their own changes (the selective undo of TeXmacs skips the others' patches when they commute). To be checked: how the archiver behaves under a stream of remote patches.
 
-**Requirement 1** follows: the agent calls the same tools; the bridge routes them to the owner.
+### 3.6 Changes from outside TeXmacs
 
-### 3.5 Concurrency: revisions, handles and conflicts
+A `git pull` or another editor changing the file while it is shared is not solved by this: as today, the host notices it at save time only. A later improvement: a watcher in the host, and a merge (`merge-versions`) with the shared state.
 
-- **Revision.** Each buffer gets a counter, increased by every modification (whoever makes it). Every answer carries the revision it reflects.
-- **Handles.** The agent never sees paths. Reads return opaque handles (`n17`) for the nodes they show, kept per session in a registry of tree pointers, together with a hash of the node's content at the time of the read. A handle survives edits elsewhere; it is released at the end of the session.
-- **Optimistic edits.** An edit names its target handle and the hash it expects. If the node changed since the agent read it (by the person or another agent), the edit is refused with `conflict` and the node's current content and handle, and the agent tries again. Edits elsewhere in the document do not conflict.
-- **Persistent anchors.** For references which must outlive a session, the agent uses labels (`label` tags) already in the document; it does not add ids of its own unless asked.
+## 4. Agents
 
-### 3.6 Authorship, undo and presence
+### 4.1 `texmacs --mcp`
 
-- Each agent session is a separate **author** (`new-author`); its edits are applied with that author, in a passive view when the buffer has no window, and committed at once, so that they are archived and the buffer is marked modified.
-- **One tool call, one undo step** (`mark-start` / `mark-end`; `mark-cancel` when the call fails halfway: a call is all or nothing).
-- The person's Undo skips the agent's steps where they commute (selective undo exists); an **Undo agent** command (menu and tool) undoes the agent's last steps from a log of inverse patches.
-- **Presence**: the agent's cursor is shown at the node it last read or changed (`set-user-cursor`, with its name), and a message in the footer says what it is doing.
-- To fix in the editor: an edit by another author cancels the person's selection in every view (`post_notify`); it should keep it when the edit does not touch it.
+The agent starts `texmacs --mcp` as its MCP server, over stdio, as MCP clients expect:
 
-### 3.7 Direct edits and proposals
+- a headless TeXmacs which serves the MCP tools (section 5), written in Scheme so that every build shares them;
+- it reads JSON-RPC from its standard input (a new reader, polled on the main thread) and writes on its standard output, with all other output sent to a log file;
+- it opens files as any TeXmacs does: shared with the person's TeXmacs when the person has them open, alone otherwise;
+- typesetting, checks, export and page images run in this process, on its own copy of the document, kept in sync: they never slow down the person's window, and they never lag behind.
 
-Each document has an **agent mode**:
+There is no separate program, and nothing to configure: `claude mcp add texmacs -- texmacs --mcp`.
 
-- **propose** (the default for a document open in a window): an edit is inserted as a proposal, the old and the new version side by side (`version-both`, from `compare-versions`), which the person accepts or rejects with the tools of the Version menu; the agent can list and withdraw its proposals. Caveat: pending proposals are saved with the file as markup.
-- **direct** (the default for a document nobody has open): the edit is applied.
-- **read-only**: the agent can only read and check.
+A later option: the person's TeXmacs could also serve MCP over HTTP on localhost, for clients which support that transport, with no second process. It needs a small HTTP server in TeXmacs (none exists today).
 
-The person changes the mode from a menu; the agent can ask for a mode but not change it.
+### 4.2 An agent is a participant with less priority
 
-### 3.8 Heavy work
+An agent's process is marked as an agent when it joins a file. The host, the person's TeXmacs, applies the rules for agents:
 
-Typesetting, checking, export and rendering of a large document can take seconds. When the owner is the person's TeXmacs, these run in the worker, on a snapshot of the buffer (its tree and the files it needs, sent by the bridge), so the window does not freeze. Reading and editing the tree always run in the owner, and are fast.
+- its patches are the ones rebased or refused, never the person's;
+- in **propose** mode, the host turns each patch of an agent into a proposal (old and new version side by side, `version-both`), which the person accepts or rejects with the Version tools; the rule is enforced on the person's side, so an agent cannot bypass it;
+- in **direct** mode, its patches are applied;
+- in **read-only** mode, they are refused.
 
-## 4. The API
+The person chooses the mode for each file from a menu; the default is propose for a file the person has open. When the person does not have the file open, the agent edits it directly (no one else to ask).
 
-Tool names and arguments are a first proposal. Every tool takes a `document` (an id returned by `list_documents` or `open_document`, or a file path). Content passed in or out has a `format`:
+### 4.3 Addressing and conflicts for the agent
+
+- Reads return opaque **handles** (`n17`) for the nodes they show, kept per session as tree pointers in the agent's process, with a hash of each node's content; the agent never sees paths.
+- An edit names its handle and the hash it expects. If the node changed since the agent read it, the edit is refused with `conflict` and the node's current content; edits elsewhere in the document are not affected.
+- The agent's patch then goes to the host, which may still have to rebase it onto edits the person made in the meantime (4.4).
+- **One tool call, one undo step**: an edit is all or nothing (`mark-start`, `mark-end`, `mark-cancel`).
+
+### 4.4 Rebasing (being studied)
+
+When an agent's patch was made against an older state, the host rebases it onto the patches since with the live documents' `patch-pull`, and refuses it when that is not possible or not safe; the agent is told, and reads again. Whether `patch-pull` gives the right result for the cases which matter (edits in the same paragraph, a paragraph deleted or split, rows of a table, a section moved, a burst of typing) and how fast it is, is being measured; where it is not reliable, the host falls back to refusing a patch whose target node changed.
+
+## 5. The API
+
+Tool names and arguments are a first proposal. Every tool takes a `document`, a file path or an id from `list_documents`. Content in or out has a `format`:
 
 - `texmacs` (the `.tm` syntax of a snippet; exact);
 - `stree` (the Scheme form; exact);
@@ -124,80 +131,80 @@ Tool names and arguments are a first proposal. Every tool takes a `document` (an
 - `markdown` (a snippet; converted; lossy for general documents);
 - `text` (read only: the visible text, for reading cheaply).
 
-### 4.1 Documents
+### 5.1 Documents
 
 | Tool | What it does |
 |---|---|
-| `list_documents` | the documents of all instances: id, file, title, style, modified, open in a window, owner, revision, agent mode |
-| `open_document(path)` | opens a file (in the background, see 3.4), returns its id |
+| `list_documents` | the documents this agent has open, and those the person has open (shared files of the user): file, title, style, modified, whether the person has it open, the agent mode, the state |
+| `open_document(path)` | opens a file (joining it if it is open elsewhere), returns its id |
 | `create_document(path, style)` | a new document |
-| `save_document(document)` | saves through the owner |
-| `close_document(document)` | closes it if it is not in a window and has no unsaved change |
+| `save_document(document)` | asks the host to save |
+| `close_document(document)` | leaves the file |
 
-### 4.2 Reading
+### 5.2 Reading
 
 | Tool | What it does |
 |---|---|
-| `get_outline(document)` | the sections, with their titles, labels and handles: the map of a document, cheap |
-| `read(document, node?, format, max_size?)` | the content of the document or of a node, with handles for its children and the revision; long content is cut with handles to continue |
-| `find(document, query)` | nodes by text, by tag (`theorem`, `equation`), by label, or by section title; returns handles with a short context |
+| `get_outline(document)` | sections with titles, labels and handles: the map of a document, cheap |
+| `read(document, node?, format, max_size?)` | the content of the document or of a node, with handles for its children and the state; long content is cut, with handles to continue |
+| `find(document, query)` | nodes by text, by tag (`theorem`, `equation`), by label, or by section title, with a short context |
 | `get_references(document)` | labels, references, citations, and the broken or duplicate ones |
-| `get_changes(document, since_revision)` | what changed since a revision and by whom (the person, this agent, another agent): so that the agent sees the person's edits |
+| `get_changes(document, since)` | what changed since a state, and by whom: so that the agent sees the person's edits |
 
-### 4.3 Editing
+### 5.3 Editing
 
 | Tool | What it does |
 |---|---|
 | `replace(document, node, content, format, expect)` | replaces a node; `expect` is the hash read with it |
-| `insert(document, anchor, where, content, format)` | inserts before, after, or as the first or last child of a node |
+| `insert(document, anchor, where, content, format)` | before, after, or as the first or last child of a node |
 | `delete(document, node, expect)` | removes a node |
 | `edit_text(document, node, old, new, expect)` | replaces one occurrence of a string inside a paragraph, keeping its markup: the form models use best |
 | `undo_agent(document, steps?)` | undoes the agent's last steps |
 | `list_proposals(document)`, `withdraw_proposal(document, proposal)` | its pending proposals (mode propose) |
 
-Each edit returns the new handles, the new revision, and whether it was applied or proposed.
+Each edit says whether it was applied, proposed or refused, with the new handles.
 
-### 4.4 Checking and viewing
+### 5.4 Checking and viewing
 
 | Tool | What it does |
 |---|---|
-| `check(document)` | typesets (in the worker) and returns the problems: undefined references and citations, duplicate labels, malformed markup (found by a scan of the tree, since the typesetter only draws it), missing images, messages of the converters and of BibTeX, each with a handle when it has a place |
-| `render(document, page or node, dpi?)` | an image of a page (PDF of one page, rasterised by MuPDF in TeXmacs) or of a node (a formula, a figure) |
-| `export(document, format, path)` | PDF, LaTeX, HTML, Markdown, through the converters |
+| `check(document)` | typesets and returns the problems: undefined references and citations, duplicate labels, malformed markup (found by a scan of the tree, since the typesetter only draws it), missing images, messages of the converters and of BibTeX, each with a handle when it has a place |
+| `render(document, page or node, dpi?)` | an image of a page or of a node (a formula, a figure) |
+| `export(document, format, path)` | PDF, LaTeX, HTML, Markdown |
 
-### 4.5 Resources and notifications
+All of these run in the agent's process.
 
-Each document is also an MCP resource (`texmacs://document/<id>`) which the agent can subscribe to; the endpoint sends `notifications/resources/updated` when the person changes it, so an agent waiting for the person does not have to poll.
+### 5.5 Notifications
 
-### 4.6 What is not in the API
+Each document is an MCP resource (`texmacs://document/<id>`); the agent can subscribe and gets `notifications/resources/updated` when the person changes it.
 
-- no evaluation of Scheme or of any code, nor plugin sessions (later, if ever, behind an explicit setting and per document);
-- no access to the person's preferences, files outside the documents, or the network.
+### 5.6 Not in the API
 
-## 5. Security
+No evaluation of Scheme or of any code, no plugin sessions, no access to preferences, to files outside the documents, or to the network.
 
-- The endpoint is **off by default**. A preference "Allow agents" (off, ask, on) enables it; with "ask", the first connection of a session shows a dialog naming the agent, and the person allows it for that session.
-- Local only (Unix socket 0600, or 127.0.0.1 with the token); the token is in a file only the user can read.
-- Optional limits: a list of folders the agent may open; read-only for all documents.
-- No code execution (4.6); export writes only where the person allows.
+## 6. Security
 
-## 6. Open questions
+- Shared files: the per-user folder (0700) and the sockets are reachable only by the user's own processes, which can already read and write the files anyway.
+- `texmacs --mcp` is started by the agent and talks only over its stdio; it can open the files the user can open, as the agent could with a text editor, but through TeXmacs. Optional limits: a list of folders, read-only.
+- The person's TeXmacs decides, as host, what an agent may do with a file the person has open (4.2). A preference can make it refuse agents altogether, or ask on the first join of an agent.
 
-- **The bridge, or MCP inside TeXmacs directly?** The bridge is needed for stdio and to start a worker. A client which speaks MCP over HTTP could talk to the endpoint itself, if the endpoint also spoke HTTP; worth it?
-- **Background buffers in the person's TeXmacs** (3.4, case 2) are invisible to them: should they show in Go > Hidden, with the agent's name?
-- **Proposals saved in the file** (3.7): acceptable, or keep pending proposals outside the document (in the session) and show them only on screen?
-- **The default modes**: propose for open documents, direct for closed ones?
+## 7. Open questions
+
+- **Rebasing** (4.4): the study decides between rebasing with `patch-pull` and the coarser refusal.
+- **Proposals saved in the file**: pending proposals are markup in the document, so they are saved with it. Keep them only on screen instead?
+- **Hosting handover** in the middle of a burst of patches, and a host which dies: how much must be confirmed before a patch is final?
 - **What the model reads**: `text` and `markdown` are cheap but lossy; `texmacs` is exact but long. Is a compact exact form needed?
-- **Several agents** on one document: separate authors and handles suffice? Locks of sections?
-- **The worker's snapshot** (3.8): a check on a snapshot can lag behind the document; acceptable?
-- **Live documents of the server**: the endpoint makes them unnecessary on one machine; on several machines, a worker could join a live document as a participant (later).
+- **Several agents** on one file: separate authors and handles enough, or claims on sections?
+- **Two machines**: shared files are local; the TeXmacs server's live documents remain the way to share across machines, and a headless TeXmacs could join one as a participant later.
+- **Cocoa headless**: needed if the agent's TeXmacs on a Mac is the Cocoa build; a Qt or Vue headless build works too, since participants of a shared file can be of any build.
 
-## 7. Steps
+## 8. Steps
 
-1. **Read-only, one instance**: the endpoint in TeXmacs (Qt and Vue headless first), discovery, the bridge; `list_documents`, `open_document`, `get_outline`, `read`, `find`, `get_references`. Usable already by an agent to read papers.
-2. **Editing**: revisions, handles, `replace`, `insert`, `delete`, `edit_text`; authors, undo steps, `undo_agent`, presence; direct mode only.
-3. **Proposals and modes**: the propose mode and its tools; the menu of modes; the selection fix.
-4. **The worker**: headless worker, ownership of documents across instances, `check`, `render`, `export`; Cocoa headless.
-5. **Notifications** and `get_changes`.
+1. **Shared files** between interactive TeXmacs processes: joining, the host and its priority, patches, saving, cursors. Useful on its own (two windows of the same person on one file), and testable with two headless processes.
+2. **`texmacs --mcp`, read only**: the stdin reader, `list_documents`, `open_document`, `get_outline`, `read`, `find`, `get_references`. Usable by an agent to read papers, also those the person has open.
+3. **Editing**: handles, `replace`, `insert`, `delete`, `edit_text`, authors and undo steps, `undo_agent`; direct mode.
+4. **Proposals and modes**, enforced by the host.
+5. **Checking and viewing**: `check`, `render`, `export`; Cocoa headless.
+6. **Notifications** and `get_changes`.
 
-Each step is usable on its own and comes with its tests (a test client in the test suites, with a headless TeXmacs).
+Each step comes with its tests (two headless TeXmacs sharing a file; a test MCP client).
