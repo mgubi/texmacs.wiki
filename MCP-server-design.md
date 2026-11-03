@@ -206,7 +206,7 @@ No evaluation of Scheme or of any code, no plugin sessions, no access to prefere
 
 ## 7. Open questions
 
-- **Merges a person would not want**: `patch-pull` merges an agent's edit and a person's edit of the same word at different places. Should an agent's edit also carry the hash of its node (4.3) and be refused when the person changed that node, even when a rebase is possible?
+- **Merges a person would not want**: `patch-pull` merges an agent's edit and a person's edit of the same word at different places. Proposed default: an agent's edit carries the hash of its node (4.3) and is refused when the person changed that node since the agent read it, even when a rebase is possible; edits of other nodes are rebased. An agent may pass no hash to accept the merge.
 - **Proposals saved in the file**: pending proposals are markup in the document, so they are saved with it. Keep them only on screen instead?
 - **Hosting handover** in the middle of a burst of patches, and a host which dies: how much must be confirmed before a patch is final?
 - **What the model reads**: `text` and `markdown` are cheap but lossy; `texmacs` is exact but long. Is a compact exact form needed?
