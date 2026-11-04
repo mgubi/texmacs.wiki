@@ -109,7 +109,14 @@ Each round also found false refusals of ordinary writing (`\usepackage{amsmath}`
 
 ## 7. Open questions
 
-- **A trusted mode?** A per-document or per-session setting where the person lets the agent define macros and change packages (for agents that manage a document's style). The static rules would then be relaxed for that document only.
+- **Asking the person, and a trusted agent** (proposed by the maintainer, 4 November). The first time an agent's edit breaks a rule, the edit is not simply refused: the person is asked, and can let it through or trust the agent. Points of the design:
+  - *Who decides.* Only the person, never the agent's process: a process cannot grant itself trust. When the person has the file open, the agent's server sends the refused edit to the person's TeXmacs (the host), which shows a dialog. When the file is not open anywhere else, the server asks through the MCP client with an *elicitation* (`elicitation/create`, MCP 2025-06-18), which the client shows to its human user; a client without elicitation gets a refusal, as now.
+  - *What the dialog shows.* The rule broken and the content concerned, as the person would see it (the address of the link, the file, the macro defined, the raw LaTeX), not only a tag name; and the document.
+  - *The answers.* Refuse (the default, and the answer when nobody answers within a time); allow this edit; trust this agent for this document for the rest of the session; trust it for this document from now on (remembered by the person's TeXmacs, not in the document, so that a document received from someone else carries no trust).
+  - *Levels of trust.* Not all rules are equal: (1) *style*: definitions, packages, new theorems and the like; (2) *links and files*: any link scheme, files outside the folder; (3) *code*: `extern`, scripts, raw LaTeX and HTML. A trusted agent gets level 1, and level 2 or 3 only if asked for explicitly in the dialog. The limits of work (loops, sizes, the budget, the stack guard) and the escaping of the exporters stay in every case.
+  - *Fatigue.* One question per document and session, with the content shown, so that the person answers knowingly, rather than a question per edit.
+  - *Trust is visible.* The person's TeXmacs shows that an agent is trusted for a document (in the footer or the menu of agents of step 4) and can withdraw it.
+  - *With proposals* (step 4): in propose mode an edit that breaks a rule arrives as a proposal marked with the rule it breaks; accepting it is the consent.
 - **Propose mode (step 4).** If an agent's edits arrive as proposals the person accepts or rejects, should the filter still apply, or only warn? The proposal shows the markup, not what it does: a `javascript:` link looks harmless in a proposal. Proposed: keep the filter, and show refused content as a warning in the proposal.
 - **Enforcement by the host** (section 6): the same rules in the person's TeXmacs for patches of agents.
 - **Sandboxing the process** (macOS sandbox, seccomp on Linux): would make "the agent's process cannot read outside the roots" a guarantee of the system, not of TeXmacs.
