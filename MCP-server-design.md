@@ -4,6 +4,8 @@ A proposal, for discussion: how TeXmacs serves the Model Context Protocol (MCP),
 
 **Status (4 November 2026).** Shared files (section 3) are implemented in draft PR [#805](https://github.com/mgubi/texmacs/pull/805), not merged, off by default; the developer note is `src/docs/shared-files.md` on that branch. Section 3 describes what that PR does. The agent part (sections 4 and 5) is not started. A prerequisite, `-headless` in the Cocoa build, is PR [#804](https://github.com/mgubi/texmacs/pull/804).
 
+**Tests (4 November 2026).** Approach B in a window, shared files of #805 with two windows (convergence during typing, undo), sizes of the formats and start-up time: see [the tests on Agents and TeXmacs](https://github.com/mgubi/texmacs/wiki/Agents-and-TeXmacs#tests-from-basile-audoly-with-claude-4-november-2026).
+
 The design has two parts, each useful without the other:
 
 1. **Shared files**: several TeXmacs processes of the same user can open the same file at once and stay in sync, as live documents do, but with no server.
