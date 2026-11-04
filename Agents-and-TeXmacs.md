@@ -76,3 +76,89 @@ A design which follows approach C, with an API, is on [[MCP server design|MCP-se
 4. The same tools in a headless TeXmacs on a live document of the server: presence, several participants.
 
 Each step is usable on its own.
+
+## Tests from Basile Audoly (with Claude), 4 November 2026
+
+Done in a macOS 26 VM. Scripts and logs can be shared on request.
+
+### 1. Approach B in a window (Upsilon Cocoa of 2 November)
+
+Services declared with `tm-service` in the person's TeXmacs, called by a
+30-line client speaking the `tm_link` packets, while the person types with
+real keystrokes.
+
+- **Undo.** Changes applied with the person's author merge into the
+  person's last undo step, even with `add-undo-mark` or
+  `mark-start`/`mark-end` around them: one Cmd-Z removes the last word typed
+  together with the agent's changes, and Cmd-Shift-Z brings back the word
+  only, so the agent's changes are lost. With another author (`new-author`,
+  `set-author`, `commit-changes`), Cmd-Z skips the agent's changes, undoes
+  them only when nothing of the person is left, and Cmd-Shift-Z redoes them.
+  So an author per agent is required, as the design says.
+- **Cursor.** `tree-insert!` and `tree-set!` keep the person's cursor with
+  its text (paragraph inserted above, text inserted before the cursor in
+  the same paragraph). When the agent replaces the whole paragraph of the
+  cursor, the cursor keeps its offset.
+- **Typing at the same time**: six edits of the agent, three in the
+  paragraph being typed: nothing lost, nothing doubled.
+
+### 2. Shared files, PR #805 at 984ef19d (built as Cocoa S7, without #804)
+
+Two processes with a window, separate `TEXMACS_HOME_PATH`, `share-open-files`
+on. The person (host) types a sentence at the end of a paragraph, one key
+every 80 ms. During that time the agent, with its own author, inserts a
+paragraph, makes two insertions in the first paragraph, and three at the
+start of the paragraph being typed.
+
+- Both processes end with the same document, with everything in it, and
+  nothing in `system/recovered`.
+- **Live documents in a window (#796).** With live documents, typing in a
+  window corrupts the text: letters are doubled or lost, and the view
+  diverges from the live document. With shared files, we did not see this.
+- **Undo (3.7)**, Cmd-Z three times in the person's window, with no crash:
+  - the first Cmd-Z removes the end of the person's sentence;
+  - **the second also removes the agent's last insertion**, made at the start
+    of the paragraph being typed: an insertion far from the cursor, which
+    should commute;
+  - the third removes only the person's text.
+
+  Both processes follow. So an agent's patch received during typing is not
+  always skipped by the person's undo.
+- Detail: `go-to-path` called from a `delayed` command did not move the
+  cursor of the window of a shared buffer (the same call worked on an
+  unshared buffer).
+
+### 3. Formats (5, 7)
+
+Sizes in bytes of three documents of the TeXmacs documentation with
+formulas:
+
+| Document | `.tm` | stree on one line | Markdown | text |
+| --- | --- | --- | --- | --- |
+| `devel/source/maths` | 20 096 | 14 547 | 17 191 | 16 336 |
+| `main/math/fonts/man-math-font-catalogue` | 34 920 | 15 699 | 28 465 | 19 550 |
+| `devel/source/drd-model` | 29 296 | 18 163 | 24 745 | 21 435 |
+
+The stree on one line is the shortest exact form. The `.tm` syntax is 1.4
+to 2.2 times longer, mostly because of its indentation. A `.tm` without
+indentation, or the stree, would serve as the compact exact form. Counting
+in model tokens rather than bytes would be the next step.
+
+### 4. Start-up of `texmacs --mcp` (4.1)
+
+`-headless` of Upsilon Qt, quitting at once: 4.2 s the first time, then 1.0
+to 1.1 s. Start-up, load, typesetting and PDF of one document: 3.2 s.
+Acceptable for a server started once per agent session.
+
+### 5. Other remarks
+
+- **Notifications (5.5).** We do not know which MCP clients show a resource
+  update to the model while it works. A note in every tool answer, saying
+  when the document changed since the agent's last read (state, sections
+  touched), would work with all clients; `get_changes` gives the details.
+- **Refusals (4.4).** Return pressed far from the agent's edit is refused.
+  People press Return all the time, so rebasing across a split or join which
+  leaves the agent's node untouched looks like the most useful improvement.
+- **Configuration (4.1).** `claude mcp add` is for Claude Code. The Claude
+  desktop app (and Cowork through it) declares local MCP servers in its own
+  settings. One line for each in the documentation would help.
