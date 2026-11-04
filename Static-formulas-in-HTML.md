@@ -36,7 +36,7 @@ The preference behind the static mode is `texmacs->html:static-math`. The defaul
 3. **The layout of the page is HTML, not SVG.** A displayed formula laid out on the page (`align`, `gather`, `eqnarray`, parts between `htab`...) becomes an HTML table. Its cells are formulas, and its equation numbers are text, so they line up with those of `equation`. Each other formula is one SVG.
 4. **Sizes are relative and colours inherited.** Dimensions are in `em`, so a formula follows the size of the text around it. What has the colour of the surrounding text is written as `currentColor`.
 5. **Glyphs are outlines where possible.** Outlines come from FreeType, defined once per font and glyph. Glyphs without outlines (Metafont fonts, synthetic blackboard bold, stretched symbols of virtual fonts) are bitmaps at print resolution.
-6. **The page can be read back.** Each formula keeps its TeXmacs source (`data-tm`), from which the HTML import restores it. A hidden `<math>` serves screen readers. The import takes the source only when it is a formula of reasonable size, without tags that reach files or scripts; otherwise it reads the MathML.
+6. **The page can be read back.** Each formula keeps its TeXmacs source (`data-tm`), from which the HTML import restores it. A hidden `<math>` serves screen readers. The import takes the source only when it is of reasonable size and has none of a list of refused tags (includes, images, scripts, packages, assignments, macros, links); otherwise it reads the MathML. The list is not complete: `with-package`, `write` or `pattern` pass it, so a page from elsewhere can, once read back, load a local style file or write to the document.
 7. **Line breaks.** Inline formulas wider than 12em are cut where the typesetter could break a line, so the browser can wrap them. Punctuation after a formula stays with its last box. Displayed formulas are not cut.
 8. **Fallbacks.** A formula containing a picture falls back to PNG, or to MathML when there is no target file.
 9. **SVG is written as text, not as converter trees** (`*RAW*` in `htmlout.scm`). With trees, the export of 9000 formulas took 18.7 s.
@@ -59,6 +59,7 @@ The preference behind the static mode is `texmacs->html:static-math`. The defaul
 - Formulas with decorations or `rotate` have an empty hidden MathML (they are read back from their source).
 - A tree given to `convert`, outside the export of a buffer, is expanded in the current buffer, with its style.
 - SVG glyphs cannot be selected or copied as text.
+- The import of `data-tm` refuses a list of tags, which is not complete (see design decision 6).
 - The new menu entries are translated only in French and Dutch (Italian partly).
 
 ## Open questions and discussion
