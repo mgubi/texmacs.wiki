@@ -42,14 +42,16 @@ Since the tree is the same, the lines of a source file are its body, as without 
 
 ## Timings
 
-A C file of 200000 lines, the cursor at line 150000, s7 build (macOS):
+A C file of 200000 lines (40000 functions), the cursor at line 150000, s7 build, macOS, measured on 4 November 2026:
 
-| | paper | papyrus |
+| | with the block | without |
 |---|---|---|
-| a key, with the block | 0.8–0.9 s | **71–78 ms** |
-| Return, with the block | 1.8–2.0 s | **78 ms** |
-| a key, without the block | 1.3–5 s | |
-| Return, without the block | 4.4–4.8 s | |
+| load and typeset (papyrus) | 2.4 s | 9.5 s |
+| a key, papyrus | **14 ms** | 50 ms |
+| Return, papyrus | **16 ms** | 152 ms |
+| switch to paper | 1.1 s | 5.6 s |
+| a key, paper | 270 ms | 360 ms |
+| Return, paper | 530 ms | 900 ms |
 
 The first prototype, on Linux (Qt 5 offscreen, Guile 1.8), with a C file of 680001 lines (26.8 MB) opened as text, in papyrus mode:
 
@@ -60,7 +62,7 @@ The first prototype, on Linux (Qt 5 offscreen, Guile 1.8), with a C file of 6800
 | a cursor movement | 130 ms (+2.2 GB) | 3 ms |
 | Return | 1.5 s | 413 ms |
 
-What is left: in paper mode, mostly the linear passes of the page breaker when the number of lines changes; in papyrus mode, mostly tree-sitter bringing its region up to date at each key.
+What is left: in paper mode, mostly the linear passes of the page breaker when the number of lines changes. A file that tree-sitter can't cut into parts is the exception: for example, statements at the top level of a C file, which are syntax errors. There a key costs about 1 s in both modes. Most of that is a useless attempt by tree-sitter to cut the file again at each key, which a separate tree-sitter fix removes (0.4 s left).
 
 ## Design decisions
 
