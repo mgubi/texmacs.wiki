@@ -2,7 +2,7 @@
 
 A proposal, for discussion: how TeXmacs serves the Model Context Protocol (MCP), so that an agent (Claude Code, Claude Desktop, any MCP client) can read, edit and check TeXmacs documents, whether or not the person has them open at the same time. The motivation and the approaches are on [[Agents and TeXmacs|Agents-and-TeXmacs]]; this page is the design that follows from them and from a survey of the code of `upsilon_texmacs` (November 2026).
 
-**Status (4 November 2026).** Shared files (section 3) are implemented in draft PR [#805](https://github.com/mgubi/texmacs/pull/805), not merged, off by default; the developer note is `src/docs/shared-files.md` on that branch. Section 3 describes what that PR does. The agent part (sections 4 and 5) is not started. A prerequisite, `-headless` in the Cocoa build, is PR [#804](https://github.com/mgubi/texmacs/pull/804).
+**Status (4 November 2026).** Shared files (section 3) are implemented in draft PR [#805](https://github.com/mgubi/texmacs/pull/805), not merged, off by default; the developer note is `src/docs/shared-files.md` on that branch. Section 3 describes what that PR does. The agent part is developed on the branch [`wip_agents`](https://github.com/mgubi/texmacs/tree/wip_agents) (`upsilon_texmacs` + #805): `texmacs --mcp` with the read-only tools of 5.1 and 5.2 is done (step 2; note `src/docs/mcp-server.md` there), editing (step 3) is in progress. `-headless` in the Cocoa build (#804) is merged.
 
 **Tests (4 November 2026).** Approach B in a window, shared files of #805 with two windows (convergence during typing, undo), sizes of the formats and start-up time: see [the tests on Agents and TeXmacs](https://github.com/mgubi/texmacs/wiki/Agents-and-TeXmacs#tests-from-basile-audoly-with-claude-4-november-2026).
 
@@ -235,8 +235,8 @@ No evaluation of Scheme or of any code, no plugin sessions, no access to prefere
 ## 8. Steps
 
 1. **Shared files** between TeXmacs processes: joining, the host and its priority, patches, saving (draft PR #805). Still to do in this step: cursors and names of the participants, a menu.
-2. **`texmacs --mcp`, read only**: the stdin reader, `list_documents`, `open_document`, `get_outline`, `read`, `find`, `get_references`. Usable by an agent to read papers, also those the person has open.
-3. **Editing**: handles, `replace`, `insert`, `delete`, `edit_text`, authors and undo steps, `undo_agent`; direct mode.
+2. **`texmacs --mcp`, read only**: the stdin reader, `list_documents`, `open_document`, `get_outline`, `read`, `find`, `get_references`. Usable by an agent to read papers, also those the person has open. **Done** on `wip_agents` (Qt + s7 tested, four audit rounds), with `TEXMACS_MCP_ROOTS` to limit the folders.
+3. **Editing** (in progress on `wip_agents`): handles, `replace`, `insert`, `delete`, `edit_text`, authors and undo steps, `undo_agent`; direct mode.
 4. **Proposals and modes**, enforced by the host.
 5. **Checking and viewing**: `check`, `render`, `export`; Cocoa headless.
 6. **Notifications** and `get_changes`.
