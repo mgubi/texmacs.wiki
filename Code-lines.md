@@ -32,7 +32,7 @@ A source file (`source_document_to_tree`) or a text file (`verbatim_document_to_
 | Markup in a line | strong, em, colours, math, images...: the line is typeset by the concater and put on the grid; option `code-tall-objects` = `shrink` scales a tall object to the height of a row (clicks, cursor and selections scaled too) |
 | Language servers | semantic colours and inlay hints through `typeset_layered_string`, folds through `code_line_fold_state` (hidden lines take no room, the line before ends with "..."; not when printing) |
 | Tabs and control characters | kept as `<#9>` and `<#x>`; tabs stop every `prog-tab-width` characters and are always shown; Format > Source code > Show invisible characters also shows spaces, line ends and control characters |
-| Export | HTML, LaTeX, Markdown and plain text export the lines as the paragraphs of a document, as before the block |
+| Export | HTML, LaTeX (also for verbatim content, a source or text file), Markdown, ODT/DOCX and plain text export the lines as the paragraphs of a document, as before the block |
 
 ## Timings
 
@@ -62,13 +62,25 @@ What is left: in paper mode, mostly the linear passes of the page breaker when t
 2. **Nothing per line unless needed.** A short plain line has no record and no box; a box is made for a line only when the cursor, a selection or a path goes into it (`subbox`). The generic code that walks all the children of a box does not visit the lines (`subnr` is 0).
 3. **One mechanism with the features of programs.** The block uses the line state of the core (layers, folds) and `code_lines_root`, as described in [[Code features|Code-features]]; tree-sitter and the language servers needed only to ask for the lines through `code_lines_root`.
 4. **Paper mode reuses the stacker's rules.** Rows are made as those of real paragraphs, so that page breaking, penalties and printing are those of a document of lines.
-5. **Checked caches.** Every kept record, row and colour state can be compared with what is made again from scratch (`TEXMACS_TYPESET_CACHES=check`), and the suite `code-lines` runs both ways.
+5. **A primitive as the others.** Wherever TeXmacs handles its primitives case by case, `code-lines` is listed with the tags of the same kind (`datoms`, `dbox`..., whose body is a child): the tables of the converters, the verbatim content of LaTeX (`tmtex-tt`), `is_multi_paragraph` (a block inserted in a paragraph splits it, as a `with` of a document does), the source view and the serializer of the grammars. The focus skips the block as it skips a document. A new place which lists the primitives should list it too (`src/docs/code-lines.md`).
+6. **Checked caches.** Every kept record, row and colour state can be compared with what is made again from scratch (`TEXMACS_TYPESET_CACHES=check`), and the suite `code-lines` runs both ways.
 
 ## General fixes found on the way
 
 - **The cursor in documents taller than 2^31 units** (about 1300 A4 pages): `box_rep::distance` cut distances to 32 bits, and `go_up`/`go_down` took the ends of the document at 2^30 units.
 - **Lists without deep recursion**: the functions of `list.cpp` are loops (a list of 10^5 cells overflowed the stack).
 - **Tree-sitter's region** was the body of the buffer, so that the whole block was one line and was flattened at each key.
+
+## Audits
+
+The PR was audited three times by fresh agents, each finding fixed with a check that fails without it:
+
+- **Cursor and focus:** the cursor started before the block (what was typed went outside it) and the suite `lsp` failed with clangd; the Focus menu of source files.
+- **Export:** HTML of a block was empty, LaTeX gave an unknown `\codelines`, and a source or text file gave an empty `alltt`.
+- **Colour states:** lines inserted or removed at the level of the document (edits of a language server).
+- **Paper mode:** a block of one line with markup was not typeset; a line with markup first or last was typeset twice.
+- **The box:** lines with markup left blank by an interrupted repaint; clicks beyond a wrapped row; extents.
+- **Primitives:** a block inserted in a paragraph went into the line.
 
 ## Possible developments
 
@@ -79,4 +91,3 @@ What is left: in paper mode, mostly the linear passes of the page breaker when t
 - **Settings in the interface**: the preference `code lines` in the Preferences dialog, and the Format > Source code menu also for text files.
 - **A colour-state test with C++**: where tree-sitter is built, C++ colours come from tree-sitter, so the suite checks the lexer of the block with Scala.
 - **Very long lines**: the positions of the characters are computed for the whole line for each row; wrapped minified files would gain from computing them per row.
-- **Other converters** (ODT, DOCX) and copying to other formats: export the block as its lines, as HTML and LaTeX now do.
