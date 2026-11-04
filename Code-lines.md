@@ -73,7 +73,7 @@ What is left: in paper mode, mostly the linear passes of the page breaker when t
 
 ## Audits
 
-The PR was audited three times by fresh agents, each finding fixed with a check that fails without it:
+The PR is audited by fresh agents until an audit finds nothing; each finding so far was fixed with a check that fails without it:
 
 - **Cursor and focus:** the cursor started before the block (what was typed went outside it) and the suite `lsp` failed with clangd; the Focus menu of source files.
 - **Export:** HTML of a block was empty, LaTeX gave an unknown `\codelines`, and a source or text file gave an empty `alltt`.
