@@ -37,7 +37,7 @@ Since the tree is the same, the lines of a source file are its body, as without 
 | Soft line breaks | long lines wrap at the width of the page, after a space when there is one |
 | Markup in a line | strong, em, colours, math, images...: the line is typeset by the concater and put on the grid; option `code-tall-objects` = `shrink` scales a tall object to the height of a row (clicks, cursor and selections scaled too) |
 | Language servers | semantic colours and inlay hints through `typeset_layered_string`, folds through `code_line_fold_state` (hidden lines take no room, the line before ends with "..."; not when printing) |
-| Tabs and control characters | kept as `<#9>` and `<#x>`; tabs stop every `prog-tab-width` characters and are always shown; Format > Source code > Show invisible characters also shows spaces, line ends and control characters |
+| Tabs and control characters | in source files, kept as `<#9>` and `<#x>` and saved byte for byte; tabs stop every `prog-tab-width` characters and show as a small arrow; Format > Source code > Show invisible characters also shows spaces, line ends and control characters (texts are imported as before, their tabs as spaces) |
 | Export | unchanged: the converters see the document of lines, as without the block |
 
 ## Timings
@@ -71,6 +71,12 @@ What is left: in paper mode, mostly the linear passes of the page breaker when t
 3. **One mechanism with the features of programs.** The block uses the line state of the core (layers, folds), as described in [[Code features|Code-features]]; tree-sitter and the language servers see the same document of lines as without it.
 4. **Paper mode reuses the stacker's rules.** Rows are made as those of real paragraphs, so that page breaking, penalties and printing are those of a document of lines.
 5. **Checked caches.** Every kept record, row and colour state can be compared with what is made again from scratch (`TEXMACS_TYPESET_CACHES=check`), and the suite `code-lines` runs both ways.
+
+## Known differences
+
+- **The paragraph after a block** inside a document is about a pixel higher in papyrus mode. The block is one tall box for the page layout, and fixing this would add a level to all its box paths.
+- **A line doesn't change the environment** of the lines after it.
+- **A document whose lines hold paragraphs** (a document nested in a line) is typeset as paragraphs: a line of code is one row, and its paragraphs couldn't wrap.
 
 ## General fixes found on the way
 
