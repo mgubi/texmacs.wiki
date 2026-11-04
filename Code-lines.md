@@ -19,7 +19,8 @@ How TeXmacs Upsilon opens and edits source files of hundreds of thousands of lin
 There is no tag: the lines are an ordinary document, and the **environment variable `code-lines`** (default `false`) says that it is typeset as lines of code.
 - **Source and text files:** a source file (`source_document_to_tree`) or a text file (`verbatim_document_to_tree`) gets the variable in its initial environment unless the preference `code lines` is `off` (`TEXMACS_CODE_LINES=0` or `1` overrides it, for tests).
 - **Inside another document:** a block is `<with|code-lines|true|<document|...>>`.
-- **Switching:** Format › Source code › Lines of code switches a document between lines and paragraphs.
+- **Switching:** Format › Source code › Lines of code switches a document between lines and paragraphs. It is offered for programs and texts, and doesn't mark a source file or a text as modified.
+- **Preference:** Preferences › Convert › Verbatim › "Open source files and texts as lines of code" (on by default).
 
 The bridge of a document reads the variable when it is typeset. It then either makes its paragraph bridges or hands the document to `bridge_code`; a long file never gets a bridge per line. A plain line is a row of a monospaced font on a grid of cells: it has no line item, and outside paper mode no paragraph of its own.
 
@@ -92,6 +93,7 @@ The PR is audited by fresh agents until an audit finds nothing. Each defect foun
   - a case was needed wherever TeXmacs lists its primitives one by one.
 
   Rather than fix them one by one, the tag was replaced by the environment variable, which removes that whole class of defects.
+- **Texts and source files** (after the change to the variable): tabs dropped in LaTeX export, no way to switch a text back to paragraphs from the interface, and files of one line left in paragraphs.
 
 ## Possible developments
 
@@ -99,7 +101,6 @@ The PR is audited by fresh agents until an audit finds nothing. Each defect foun
 - **Tree-sitter's region in proportion to the change** (`syntax_region.cpp`): the main cost of a key in papyrus mode.
 - **Memory**: the tree of the lines is now most of what a large file costs; a more compact representation of plain lines (one string per block, lines as offsets) would cut it further.
 - **Lines with markup as children of the box**: animations and other boxes that the generic traversals visit (`relocate`, the repaint log) would then work inside a line.
-- **Settings in the interface**: the preference `code lines` in the Preferences dialog, and the Format > Source code menu also for text files.
 - **Tree-sitter in nested `with`s**: a document inside two nested `with`s was not coloured by tree-sitter, in paragraph mode too. This was seen on an older upsilon build and has not been checked on the current one.
 - **A colour-state test with C++**: where tree-sitter is built, C++ colours come from tree-sitter, so the suite checks the lexer of the block with Scala.
 - **Very long lines**: the positions of the characters are computed for the whole line for each row; wrapped minified files would gain from computing them per row.
