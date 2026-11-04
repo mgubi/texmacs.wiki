@@ -101,6 +101,7 @@ Each round also found false refusals of ordinary writing (`\usepackage{amsmath}`
 ## 6. Limits and what is not covered
 
 - **This is a filter on what the agent writes, not a sandbox.** Documents the person opened are not scanned; the importers and the typesetter run in the agent's process.
+- **The local link is not a security boundary.** A process of the same user with a shell can claim to be interactive, write the file on disk, or run anything the user can. The host treats every headless participant as an agent (whatever id it chose) unless the person marks it, and checks the shape of every patch and recomputes its inverses, but this protects against content written through the usual paths, not against a hostile process of the user.
 - **The person's TeXmacs does not filter what it receives.** As host of a shared file it applies an agent's patches as it applies any participant's. An agent that bypasses `texmacs --mcp` (writes its own client of the local link) is not filtered. To do in step 4: the host applies the same rules to patches of participants marked as agents.
 - **Click-only links**: links to absolute paths, `..`, or `tmfs://help/...` are accepted; they act only when clicked, and do no more than opening a file to view.
 - **Hard links and a narrow time window**: a hard link inside the roots to a file outside is followed; a file swapped for a symbolic link between the check and the load would be read.
