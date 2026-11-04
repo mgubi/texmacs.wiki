@@ -1,6 +1,6 @@
 # Code lines: large source files as blocks of lines
 
-How TeXmacs Upsilon opens and edits source files of hundreds of thousands of lines: the tag `code-lines`, a block of lines with its own bridge and box. This page sums up the goals, what the block does, the timings, the design decisions and what could come next.
+How TeXmacs Upsilon opens and edits source files of hundreds of thousands of lines: a document of lines typeset as a block of lines, with its own bridge and box, when the environment variable `code-lines` is true. This page sums up the goals, what the block does, the timings, the design decisions and what could come next.
 
 - Pull request: #798 (to `upsilon_texmacs`). Tracking issue: #797. Origin: #710 (a 19.8 MB `parser.c` passed 3 GB of memory while it was typeset).
 - Notes of the developers, on the branch of the PR and then on `upsilon_texmacs`: `src/docs/code-lines.md`, next to `src/docs/code-features.md` ([[Code features|Code-features]]).
@@ -14,11 +14,16 @@ How TeXmacs Upsilon opens and edits source files of hundreds of thousands of lin
 
 ## What the block is
 
-    (document (code-lines (document "line 0" "line 1" ...)))
+    (document "line 0" "line 1" ...)      with code-lines = true
 
-A source file (`source_document_to_tree`) or a text file (`verbatim_document_to_tree`) is loaded as a block of lines unless the preference `code lines` is `off` (`TEXMACS_CODE_LINES=0` or `1` overrides it, for tests). A plain line is a row of a monospaced font on a grid of cells: it has no line item, and outside paper mode no paragraph of its own.
+There is no tag: the lines are an ordinary document, and the **environment variable `code-lines`** (default `false`) says that it is typeset as lines of code.
+- **Source and text files:** a source file (`source_document_to_tree`) or a text file (`verbatim_document_to_tree`) gets the variable in its initial environment unless the preference `code lines` is `off` (`TEXMACS_CODE_LINES=0` or `1` overrides it, for tests).
+- **Inside another document:** a block is `<with|code-lines|true|<document|...>>`.
+- **Switching:** Format › Source code › Lines of code switches a document between lines and paragraphs.
 
-`code_lines_root` (Scheme: `code-lines-root`) is the one definition of "line *l*, offset *o*" of a buffer: the document inside the block, or the body when there is no block. The language servers, tree-sitter's region, `go-to-line` and the tests address lines through it.
+The bridge of a document reads the variable when it is typeset. It then either makes its paragraph bridges or hands the document to `bridge_code`; a long file never gets a bridge per line. A plain line is a row of a monospaced font on a grid of cells: it has no line item, and outside paper mode no paragraph of its own.
+
+Since the tree is the same, the lines of a source file are its body, as without the block. Editing, undo, search, the cursor, the converters, the language servers, tree-sitter and `go-to-line` see a document of lines and needed no change. An older TeXmacs ignores the variable and shows the lines as paragraphs.
 
 ## Features
 
@@ -32,7 +37,7 @@ A source file (`source_document_to_tree`) or a text file (`verbatim_document_to_
 | Markup in a line | strong, em, colours, math, images...: the line is typeset by the concater and put on the grid; option `code-tall-objects` = `shrink` scales a tall object to the height of a row (clicks, cursor and selections scaled too) |
 | Language servers | semantic colours and inlay hints through `typeset_layered_string`, folds through `code_line_fold_state` (hidden lines take no room, the line before ends with "..."; not when printing) |
 | Tabs and control characters | kept as `<#9>` and `<#x>`; tabs stop every `prog-tab-width` characters and are always shown; Format > Source code > Show invisible characters also shows spaces, line ends and control characters |
-| Export | HTML, LaTeX (also for verbatim content, a source or text file), Markdown, ODT/DOCX and plain text export the lines as the paragraphs of a document, as before the block |
+| Export | unchanged: the converters see the document of lines, as without the block |
 
 ## Timings
 
@@ -58,29 +63,35 @@ What is left: in paper mode, mostly the linear passes of the page breaker when t
 
 ## Design decisions
 
-1. **A tag of its own rather than a faster document.** The lines are strings in a document, as before, so that every tool which edits a document of lines (the editor, undo, search, the converters) works unchanged; only the typesetting differs. The tag has an inner border: the cursor is always in a line, never before or after the block.
+1. **A typesetting mode, not a tag.** The lines stay a document, and only its typesetting changes, through an environment variable read by the bridge of the document. Every tool which works on a document of lines works unchanged, and older versions open such files as paragraphs. The first version used a tag `code-lines` around the document, which brought its own costs (see Audits below).
 2. **Nothing per line unless needed.** A short plain line has no record and no box; a box is made for a line only when the cursor, a selection or a path goes into it (`subbox`). The generic code that walks all the children of a box does not visit the lines (`subnr` is 0).
-3. **One mechanism with the features of programs.** The block uses the line state of the core (layers, folds) and `code_lines_root`, as described in [[Code features|Code-features]]; tree-sitter and the language servers needed only to ask for the lines through `code_lines_root`.
+3. **One mechanism with the features of programs.** The block uses the line state of the core (layers, folds), as described in [[Code features|Code-features]]; tree-sitter and the language servers see the same document of lines as without it.
 4. **Paper mode reuses the stacker's rules.** Rows are made as those of real paragraphs, so that page breaking, penalties and printing are those of a document of lines.
-5. **A primitive as the others.** Wherever TeXmacs handles its primitives case by case, `code-lines` is listed with the tags of the same kind (`datoms`, `dbox`..., whose body is a child): the tables of the converters, the verbatim content of LaTeX (`tmtex-tt`), `is_multi_paragraph` (a block inserted in a paragraph splits it, as a `with` of a document does), the source view and the serializer of the grammars. The focus skips the block as it skips a document. A new place which lists the primitives should list it too (`src/docs/code-lines.md`).
-6. **Checked caches.** Every kept record, row and colour state can be compared with what is made again from scratch (`TEXMACS_TYPESET_CACHES=check`), and the suite `code-lines` runs both ways.
+5. **Checked caches.** Every kept record, row and colour state can be compared with what is made again from scratch (`TEXMACS_TYPESET_CACHES=check`), and the suite `code-lines` runs both ways.
 
 ## General fixes found on the way
 
 - **The cursor in documents taller than 2^31 units** (about 1300 A4 pages): `box_rep::distance` cut distances to 32 bits, and `go_up`/`go_down` took the ends of the document at 2^30 units.
 - **Lists without deep recursion**: the functions of `list.cpp` are loops (a list of 10^5 cells overflowed the stack).
-- **Tree-sitter's region** was the body of the buffer, so that the whole block was one line and was flattened at each key.
 
 ## Audits
 
-The PR is audited by fresh agents until an audit finds nothing; each finding so far was fixed with a check that fails without it:
+The PR is audited by fresh agents until an audit finds nothing. Each defect found was fixed with a check that fails without the fix:
 
-- **Cursor and focus:** the cursor started before the block (what was typed went outside it) and the suite `lsp` failed with clangd; the Focus menu of source files.
-- **Export:** HTML of a block was empty, LaTeX gave an unknown `\codelines`, and a source or text file gave an empty `alltt`.
-- **Colour states:** lines inserted or removed at the level of the document (edits of a language server).
-- **Paper mode:** a block of one line with markup was not typeset; a line with markup first or last was typeset twice.
-- **The box:** lines with markup left blank by an interrupted repaint; clicks beyond a wrapped row; extents.
-- **Primitives:** a block inserted in a paragraph went into the line.
+- **The box and paper mode:**
+  - colour states after lines inserted or removed by a language server;
+  - a block of one line with markup that was not typeset;
+  - a line with markup typeset twice;
+  - lines left blank by an interrupted repaint;
+  - clicks beyond a wrapped row.
+- **The tag:** in the first version, most of the defects came from the tag itself:
+  - the cursor started before the block, so what was typed went outside it;
+  - the Focus menu of source files;
+  - empty HTML and LaTeX exports;
+  - a block inserted into a line;
+  - a case was needed wherever TeXmacs lists its primitives one by one.
+
+  Rather than fix them one by one, the tag was replaced by the environment variable, which removes that whole class of defects.
 
 ## Possible developments
 
@@ -89,5 +100,6 @@ The PR is audited by fresh agents until an audit finds nothing; each finding so 
 - **Memory**: the tree of the lines is now most of what a large file costs; a more compact representation of plain lines (one string per block, lines as offsets) would cut it further.
 - **Lines with markup as children of the box**: animations and other boxes that the generic traversals visit (`relocate`, the repaint log) would then work inside a line.
 - **Settings in the interface**: the preference `code lines` in the Preferences dialog, and the Format > Source code menu also for text files.
+- **Tree-sitter in nested `with`s**: a document inside two nested `with`s was not coloured by tree-sitter, in paragraph mode too. This was seen on an older upsilon build and has not been checked on the current one.
 - **A colour-state test with C++**: where tree-sitter is built, C++ colours come from tree-sitter, so the suite checks the lexer of the block with Scala.
 - **Very long lines**: the positions of the characters are computed for the whole line for each row; wrapped minified files would gain from computing them per row.
