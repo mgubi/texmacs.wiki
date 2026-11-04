@@ -62,7 +62,7 @@ The first prototype, on Linux (Qt 5 offscreen, Guile 1.8), with a C file of 6800
 | a cursor movement | 130 ms (+2.2 GB) | 3 ms |
 | Return | 1.5 s | 413 ms |
 
-What is left: in paper mode, mostly the linear passes of the page breaker when the number of lines changes. A file that tree-sitter can't cut into parts is the exception: for example, statements at the top level of a C file, which are syntax errors. There a key costs about 1 s in both modes. Most of that is a useless attempt by tree-sitter to cut the file again at each key, which a separate tree-sitter fix removes (0.4 s left).
+What is left: in paper mode, mostly the linear passes of the page breaker when the number of lines changes. A file that tree-sitter can't cut into parts is the exception: for example, statements at the top level of a C file, which are syntax errors. There a key costs about 1 s in both modes. Most of that is a useless attempt by tree-sitter to cut the file again at each key, which a separate tree-sitter fix removes, #811 (0.4 s left).
 
 ## Design decisions
 
