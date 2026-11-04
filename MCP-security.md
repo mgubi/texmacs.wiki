@@ -1,6 +1,6 @@
 # MCP server: security and the rules for agents' content
 
-This page explains the security model of `texmacs --mcp` (see [[MCP server design|MCP-server-design]]): what an agent may and may not write into a document, why, what was tried and failed before the present rules, and what is still open. The code is on the branch `wip_agents`; the reference with every rule and every table is `src/docs/mcp-server.md` there, section "The tools". State of 4 November 2026: step 3 of the plan (editing, direct mode), audited in many rounds, not merged.
+This page explains the security model of `texmacs --mcp` (see [[MCP server design|MCP-server-design]]): what an agent may and may not write into a document, why, what was tried and failed before the present rules, and what is still open. The code is on the branch `wip_agents`; the reference with every rule and every table is `src/docs/mcp-server.md` there, section "The tools". State of 4 November 2026: step 3 of the plan (editing, direct mode), audited clean at `a7a98074e7` after many rounds, not merged. Limits measured at the end: the worst accepted content exports in about 3 s and 0.5 GB.
 
 ## 1. The question
 
@@ -64,7 +64,7 @@ The filter refuses the whole call, changes nothing, and gives the reason. It has
 
 ### 3.5 Limits
 
-- No loops (`while`, `for-each`, `range`); numbers given to the environment have at most 4 digits before the point; the values that multiply the work are capped: `par-columns` ≤ 12, `font-size` ≤ 20, `font-base-size` ≤ 100, `magnification` ≤ 10, `dpi` ≤ 2400.
+- No loops (`while`, `for-each`, `range`); numbers given to the environment have at most 4 digits before the point; the values that multiply the work are capped: `par-columns` ≤ 12, `font-size` ≤ 8, `font-base-size` ≤ 100, `magnification` ≤ 4 (their product matters: 10 × 20 took 15 s and 1.9 GB), `dpi` ≤ 2400.
 - The expansion check runs under a step budget; recursion of macros stops when the stack is nearly full (a guard in the evaluator and the typesetter, for everybody: PR #812).
 - Any error or exceeded budget refuses the edit.
 
@@ -94,8 +94,8 @@ Each round also found false refusals of ordinary writing (`\usepackage{amsmath}`
 
 - **LaTeX export wrote labels, keys, URLs, lengths, names raw**: `\input` and `\write18` could be injected through a label. Fixed in #808 (merged).
 - **HTML export wrote attribute values raw**: attributes and `javascript:` links could be injected. Fixed in #809 (merged).
-- **HTML export turned pattern backgrounds into white** when the image was not found. #810 (open).
-- **A self-recursive macro crashed TeXmacs** (stack overflow in typesetting and export). #812 (open): a stack guard.
+- **HTML export turned pattern backgrounds into white** when the image was not found. Fixed in #810 (merged).
+- **A self-recursive macro crashed TeXmacs** (stack overflow in typesetting and export). #812 (open, audited clean): a stack guard; deep terminating recursion now stops with an error at about 870 levels on macOS (it crashed at about 1390).
 - **`<with>` with no argument crashed the typesetter**; **headless undo crashed** on a beep with no application. Fixed on `wip_agents`.
 
 ## 6. Limits and what is not covered
