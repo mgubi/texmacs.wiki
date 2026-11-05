@@ -75,8 +75,7 @@ What is left: in paper mode, mostly the linear passes of the page breaker when t
 ## Known differences
 
 - **The paragraph after a block** inside a document is about a pixel higher in papyrus mode. The block is one tall box for the page layout, and fixing this would add a level to all its box paths.
-- **The cursor just after a block nested in markup** (papyrus mode) is on the baseline of its last line, but at the right margin: the block is one box as wide as the page. In paper mode it is after the text, as after paragraphs.
-- **A block is not aligned** by the paragraph mode (centred or right): its lines start at the left margin, as in an editor of code.
+- **A block is not aligned** by the paragraph mode (centred or right): its lines start at the left margin, as in an editor of code. In paper mode, the cursor after such a block is then at the right margin.
 - **A line doesn't change the environment** of the lines after it.
 - **A document whose lines hold paragraphs** (a document nested in a line) is typeset as paragraphs: a line of code is one row, and its paragraphs couldn't wrap.
 
@@ -96,6 +95,7 @@ The PR is audited by fresh agents until an audit finds nothing. Each defect foun
   - lines left blank by an interrupted repaint;
   - clicks beyond a wrapped row.
   - inlay hints: room put after their character instead of before, clicks next to a hint, and the order of the text of a printed file.
+  - around a block nested in markup (papyrus): Up and Down skipped it, a click left of a line went before it, and the cursor after it was at the right margin; the places before and after it are now inside the block's box.
 - **The tag:** in the first version, most of the defects came from the tag itself:
   - the cursor started before the block, so what was typed went outside it;
   - the Focus menu of source files;
