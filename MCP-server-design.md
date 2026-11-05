@@ -2,7 +2,7 @@
 
 A proposal, for discussion: how TeXmacs serves the Model Context Protocol (MCP), so that an agent (Claude Code, Claude Desktop, any MCP client) can read, edit and check TeXmacs documents, whether or not the person has them open at the same time. The motivation and the approaches are on [[Agents and TeXmacs|Agents-and-TeXmacs]]; this page is the design that follows from them and from a survey of the code of `upsilon_texmacs` (November 2026).
 
-**Status (5 November 2026).** Shared files (section 3) are implemented in draft PR [#805](https://github.com/mgubi/texmacs/pull/805), not merged, off by default; the developer note is `src/docs/shared-files.md` on that branch. Section 3 describes what that PR does. The agent part is developed on the branch [`wip_agents`](https://github.com/mgubi/texmacs/tree/wip_agents) (`upsilon_texmacs` + #805): `texmacs --mcp` with the read-only tools of 5.1 and 5.2 is done (step 2; note `src/docs/mcp-server.md` there), editing (step 3) is done in direct mode (audited clean at `a7a98074e7`), with a filter on the content the agent writes: see [[MCP server: security|MCP-security]]. Step 4, stage A (modes per file: propose by default when a person has the file open, direct, read-only; proposals as version markup; the host's own filter; the checks on patches from peers) is audited clean at `e8f55e1e79`; the crashes it found in the typesetter outside the reach of agents are [#817](https://github.com/mgubi/texmacs/issues/817). Stage B (trusted agents: the person is asked the first time a rule is broken) was built and audited, then reverted for the moment on 5 November: see [[MCP server: security|MCP-security]], section 7. `-headless` in the Cocoa build (#804) is merged.
+**Status (5 November 2026).** Shared files (section 3) are merged into `upsilon_texmacs` (PR [#805](https://github.com/mgubi/texmacs/pull/805)) and on by default since 5 November 2026 (a toggle in Edit > Preferences > Other; `texmacs -c` never shares); the developer note is `src/docs/shared-files.md`. The agent part, `texmacs --mcp`, is merged into `upsilon_texmacs` too (from the branch [`wip_agents`](https://github.com/mgubi/texmacs/tree/wip_agents)): reading (step 2), editing (step 3) and step 4, stage A (modes per file, proposals as version markup, the host's own filter, the checks on patches from peers; audited clean at `e8f55e1e79`); see [[MCP server: security|MCP-security]]. Stage B (trusted agents) was built, audited and set aside on 5 November (MCP-security, section 7). User help: Help > AI agents (MCP server). The crashes of the typesetter found on the way, outside the reach of agents, are [#817](https://github.com/mgubi/texmacs/issues/817). `-headless` in the Cocoa build (#804) is merged.
 
 **Tests (4 November 2026).** Approach B in a window, shared files of #805 with two windows (convergence during typing, undo), sizes of the formats and start-up time: see [the tests on Agents and TeXmacs](https://github.com/mgubi/texmacs/wiki/Agents-and-TeXmacs#tests-from-basile-audoly-with-claude-4-november-2026).
 
@@ -48,7 +48,7 @@ Constraints:
 
 ## 3. Shared files
 
-Implemented in draft PR [#805](https://github.com/mgubi/texmacs/pull/805) (Qt build tested, headless and with a window; Vue and Cocoa need nothing more but are untested; disabled on Windows for now). Turned on by the preference `share-open-files` (off by default; no menu yet). Below, what the PR does, and the decisions made while writing and auditing it.
+Merged (PR [#805](https://github.com/mgubi/texmacs/pull/805)) (Qt build tested, headless and with a window; Vue and Cocoa need nothing more but are untested; disabled on Windows for now). Turned on by the preference `share-open-files`: on by default since 5 November 2026, with a toggle in Edit > Preferences > Other; `texmacs -c` never shares. Below, what the PR does, and the decisions made while writing and auditing it.
 
 ### 3.1 Finding the others
 
@@ -68,7 +68,7 @@ Implemented in draft PR [#805](https://github.com/mgubi/texmacs/pull/805) (Qt bu
 One participant per file is the **host**: it orders the patches, keeps the states and their inverses, and writes the file.
 
 1. **An interactive TeXmacs (the person) hosts** a file which only headless ones (agents) had open: when the person opens it, hosting moves to them; the former host sends its state and goes on as a participant. Two interactive TeXmacs on one file: the first one hosts.
-2. **A live host is never taken over** (the goal; an audit found one remaining case, a handover answered too late, being fixed). A process which joins waits at most 500 ms for the host; if the host is alive but busy (a long typesetting, a dialog), the file opens unshared, with a message. An entry is removed only when its host is gone: its process is dead, or its port refuses connections (which also covers a process id reused by another program). An empty or damaged entry is removed after 5 s.
+2. **A live host is never taken over** (the goal; an audit found one remaining case, a handover answered too late, being fixed). A process which joins waits at most 500 ms for the host; if the host is alive but busy (a long typesetting, a dialog), the file opens unshared, with a message, and is not saved over the host's file (an agent in it is read only). An entry is removed only when its host is gone: its process is dead, or its port refuses connections (which also covers a process id reused by another program). An empty or damaged entry is removed after 5 s.
 3. When the host closes the file, the next participant by priority takes over (the host waits at most 1.5 s for it). When the host dies, the participants elect the next one, which hosts from its own copy, keeping the changes it had not sent yet. A participant which cannot reach a busy host keeps its changes and tries again every second, without blocking.
 
 ### 3.4 Patches and conflicts
@@ -100,7 +100,7 @@ Each process keeps its own undo history; patches from others carry their author,
 
 - Changes from outside TeXmacs (a `git pull`, another editor) while a file is shared: the host notices them at save time only, as today. Later: a watcher in the host and a merge (`merge-versions`).
 - Windows (the feature does nothing there until it has a strong random source and exclusive file creation), and file systems without case on Linux.
-- Cursors and names of the other participants, and a menu: next steps.
+- Cursors and names of the other participants: next steps (the menu Tools > Agents and the preference exist).
 
 ## 4. Agents
 
@@ -222,7 +222,7 @@ The rules for what an agent may write, and the reasons, are on [[MCP server: sec
 
 - Shared files: the per-user folder (0700) and the sockets are reachable only by the user's own processes, which can already read and write the files anyway.
 - `texmacs --mcp` is started by the agent and talks only over its stdio; it can open the files the user can open, as the agent could with a text editor, but through TeXmacs. Optional limits: a list of folders, read-only.
-- The person's TeXmacs decides, as host, what an agent may do with a file the person has open (4.2). A preference can make it refuse agents altogether, or ask on the first join of an agent.
+- The person's TeXmacs decides, as host, what an agent may do with a file the person has open (4.2). The person chooses the mode per file (4.2); asking the person the first time a rule is broken was built and set aside on 5 November (see [[MCP server: security|MCP-security]], section 7).
 
 ## 7. Open questions
 
@@ -236,10 +236,10 @@ The rules for what an agent may write, and the reasons, are on [[MCP server: sec
 
 ## 8. Steps
 
-1. **Shared files** between TeXmacs processes: joining, the host and its priority, patches, saving (draft PR #805). Still to do in this step: cursors and names of the participants, a menu.
+1. **Shared files** between TeXmacs processes: joining, the host and its priority, patches, saving (PR #805, merged). Still to do in this step: cursors and names of the participants.
 2. **`texmacs --mcp`, read only**: the stdin reader, `list_documents`, `open_document`, `get_outline`, `read`, `find`, `get_references`. Usable by an agent to read papers, also those the person has open. **Done** on `wip_agents` (Qt + s7 tested, four audit rounds), with `TEXMACS_MCP_ROOTS` to limit the folders.
 3. **Editing** (done on `wip_agents`, direct mode, audited clean; the rules for content: [[MCP-security]]): handles, `replace`, `insert`, `delete`, `edit_text`, authors and undo steps, `undo_agent`; direct mode.
-4. **Proposals and modes**, enforced by the host.
+4. **Proposals and modes**, enforced by the host. Stage A done (audited clean at `e8f55e1e79`); stage B (trusted agents) set aside on 5 November.
 5. **Checking and viewing**: `check`, `render`, `export`; Cocoa headless.
 6. **Notifications** and `get_changes`.
 

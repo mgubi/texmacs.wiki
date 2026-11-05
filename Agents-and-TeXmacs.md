@@ -23,7 +23,7 @@ What we want:
 - **The AI plug-ins**: chat sessions with Claude and other models, and tools of the Tools menu which correct or translate a selection, optionally shown as a comparison whose changes the person accepts or rejects (`plugins/ai/doc/ai-tools.en.tm`): already the "suggestions" idea below, for a selection.
 - **The LSP client**, which already speaks a JSON protocol to an external process.
 
-There is no MCP code yet.
+`texmacs --mcp` exists since November 2026: see [[MCP server design|MCP-server-design]] (section 8 has the steps and their status) and Help > AI agents (MCP server) in TeXmacs Upsilon.
 
 ## Approaches
 

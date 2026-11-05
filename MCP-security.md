@@ -1,6 +1,6 @@
 # MCP server: security and the rules for agents' content
 
-This page explains the security model of `texmacs --mcp` (see [[MCP server design|MCP-server-design]]): what an agent may and may not write into a document, why, what was tried and failed before the present rules, and what is still open. The code is on the branch `wip_agents`; the reference with every rule and every table is `src/docs/mcp-server.md` there, section "The tools". State of 4 November 2026: step 3 of the plan (editing, direct mode), audited clean at `a7a98074e7` after many rounds, not merged. Limits measured at the end: the worst accepted content exports in about 3 s and 0.5 GB.
+This page explains the security model of `texmacs --mcp` (see [[MCP server design|MCP-server-design]]): what an agent may and may not write into a document, why, what was tried and failed before the present rules, and what is still open. The code is on the branch `wip_agents`; the reference with every rule and every table is `src/docs/mcp-server.md` there, section "The tools". State of 5 November 2026: steps 2 and 3 and step 4, stage A (modes, proposals, the host's filter) are audited clean at `e8f55e1e79` and merged into `upsilon_texmacs`; stage B (trusted agents) was reverted at `e00d757d2f` (section 7). Limits measured at the end of step 3: the worst accepted content exports in about 3 s and 0.5 GB.
 
 ## 1. The question
 
@@ -24,7 +24,7 @@ It can, because TeXmacs documents are active:
 - `texmacs --mcp` is a headless TeXmacs started by the agent's client, speaking JSON-RPC on its standard input and output; nothing else reaches the protocol (all other output goes to a log, rotated).
 - It opens any `.tm` file the user can read, as a text editor would, unless `TEXMACS_MCP_ROOTS` limits the folders (paths with `..` are refused; the real path, symbolic links resolved, is checked and loaded). `TEXMACS_MCP_READONLY` removes the editing tools.
 - It never evaluates code given by the agent: `stree` content is read as data; no tool runs Scheme; no plugin sessions.
-- With shared files (#805), it joins the person's TeXmacs through a local link with a token, in a folder only the user can read. An agent is marked as such when it joins.
+- With shared files (#805; on by default; the agent is read only for a file it cannot join), it joins the person's TeXmacs through a local link with a token, in a folder only the user can read. An agent is marked as such when it joins.
 - The importers (LaTeX, Markdown) and the typesetter run in this process on the agent's input: a crash or a hang there is the agent's process, but an edit that is saved or shared reaches the person's TeXmacs.
 
 ## 3. The rules for content
@@ -95,13 +95,13 @@ Each round also found false refusals of ordinary writing (`\usepackage{amsmath}`
 - **LaTeX export wrote labels, keys, URLs, lengths, names raw**: `\input` and `\write18` could be injected through a label. Fixed in #808 (merged).
 - **HTML export wrote attribute values raw**: attributes and `javascript:` links could be injected. Fixed in #809 (merged).
 - **HTML export turned pattern backgrounds into white** when the image was not found. Fixed in #810 (merged).
-- **A self-recursive macro crashed TeXmacs** (stack overflow in typesetting and export). #812 (open, audited clean): a stack guard; deep terminating recursion now stops with an error at about 870 levels on macOS (it crashed at about 1390).
+- **A self-recursive macro crashed TeXmacs** (stack overflow in typesetting and export). #812 (merged): a stack guard; deep terminating recursion now stops with an error at about 870 levels on macOS (it crashed at about 1390).
 - **`<with>` with no argument crashed the typesetter**; **headless undo crashed** on a beep with no application. Fixed on `wip_agents`.
 
 ## 6. Limits and what is not covered
 
 - **This is a filter on what the agent writes, not a sandbox.** Documents the person opened are not scanned; the importers and the typesetter run in the agent's process.
-- **The local link is not a security boundary.** A process of the same user with a shell can claim to be interactive, write the file on disk, or run anything the user can. The host treats every headless participant as an agent (whatever id it chose) unless the person marks it, and checks the shape of every patch and recomputes its inverses, but this protects against content written through the usual paths, not against a hostile process of the user.
+- **The local link is not a security boundary.** A process of the same user with a shell can claim to be interactive, write the file on disk, or run anything the user can. The host treats a participant as an agent when it is not interactive or its id begins with `agent.` (whatever else it claims), unless the person marks it as a person, and checks the shape of every patch and recomputes its inverses, but this protects against content written through the usual paths, not against a hostile process of the user.
 - **What the person's TeXmacs filters.** Since step 4 (stage A) the host applies the same rules to the patches of participants it treats as agents, so an agent that writes its own client of the local link is filtered too. A participant is treated as an agent when it is not interactive or its id begins with `agent.`, unless the person marks it as a person; only a host that is itself interactive filters.
 - **Click-only links**: links to absolute paths, `..`, or `tmfs://help/...` are accepted; they act only when clicked, and do no more than opening a file to view.
 - **Hard links and a narrow time window**: a hard link inside the roots to a file outside is followed; a file swapped for a symbolic link between the check and the load would be read.
