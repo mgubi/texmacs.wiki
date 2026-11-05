@@ -32,7 +32,7 @@ The preference behind the static mode is `texmacs->html:static-math`. The defaul
 ## Design decisions
 
 1. **TeXmacs typesets the formula; the browser only shows it.** No layout of mathematics is done in the browser. The formula is typeset by the normal typesetter and redrawn on a capture renderer. Other renderers are unchanged.
-2. **Each formula is typeset in its own environment, as the expansion of the document finds it.** While the buffer is expanded for the export, `exec_with` records the variables that changed since the start of the document at each formula. The number of that environment is the first variable of the formula's `with` (`html-formula-env`), so the converter and the plain-text paths (the page title) see an ordinary `with`. A formula reuses the number of the formula before when the environment is the same, and numbers are never reused. Equal formulas elsewhere are typeset again (in a book of 994 formulas, 728 distinct, typesetting them takes 0.5 s of a 9.5 s export); in images mode they share one PNG file, found by its bytes. Preambles, macros, fonts, colours and display style are therefore those of the document at the place of the formula, and the preamble is evaluated once, not once per formula. The images mode uses the same recorded environment.
+2. **Each formula is typeset in its own environment, as the expansion of the document finds it.** While the buffer is expanded for the export, `exec_with` records the variables that changed since the start of the document at each formula. The number of that environment is the first variable of the formula's `with` (`html-formula-env`), so the converter and the plain-text paths (the page title) see an ordinary `with`. A formula reuses the number of the formula before when the environment is the same, and numbers are never reused. Equal formulas elsewhere share their SVG or image when what their typesetting reads (the variables read, as bridges record them, the fonts and colour, the references) has the same values: in a book of 994 formulas, 728 distinct, 752 are typeset. Preambles, macros, fonts, colours and display style are therefore those of the document at the place of the formula, and the preamble is evaluated once, not once per formula. The images mode uses the same recorded environment.
 3. **The layout of the page is HTML, not SVG.** A displayed formula laid out on the page (`align`, `gather`, `eqnarray`, parts between `htab`...) becomes an HTML table. Its cells are formulas, and its equation numbers are text, so they line up with those of `equation`. Each other formula is one SVG.
 4. **Sizes are relative and colours inherited.** Dimensions are in `em`, so a formula follows the size of the text around it. What has the colour of the surrounding text is written as `currentColor`.
 5. **Glyphs are outlines where possible.** Outlines come from FreeType, defined once per font and glyph. Glyphs without outlines (Metafont fonts, synthetic blackboard bold, stretched symbols of virtual fonts) are bitmaps at print resolution.
@@ -58,7 +58,7 @@ The preference behind the static mode is `texmacs->html:static-math`. The defaul
 - Stretched symbols are bitmaps, so they show steps at extreme zoom.
 - Formulas with decorations or `rotate` have an empty hidden MathML (they are read back from their source).
 - A tree given to `convert`, outside the export of a buffer, is expanded in the current buffer, with its style.
-- SVG glyphs cannot be selected or copied as text.
+- Formulas are selected, copied and searched as their LaTeX, as a whole, not symbol by symbol (tried in Firefox only).
 - The import of `data-tm` refuses a list of tags, which is not complete (see design decision 6).
 - The new menu entries are translated only in French and Dutch (Italian partly).
 
@@ -66,7 +66,7 @@ The preference behind the static mode is `texmacs->html:static-math`. The defaul
 
 - **The default.** Should static SVG become the default mode, instead of images? Should MathJax stay at all?
 - **File size.** Pages are much larger than with MathJax, although they compress well. Should glyph definitions be shared between the pages of a website, in a separate file?
-- **Copying and search.** Should formulas carry selectable text (for example the LaTeX or the MathML as text under the SVG), so that copying a formula and searching the page work?
+- **Copying and search.** Formulas now carry their LaTeX as transparent text over the SVG: is LaTeX the right text (rather than a Unicode form such as x²), and is `$...$` the right delimiter when copying?
 - **Narrow screens.** How should long displayed formulas behave on phones: scroll, shrink, or be cut like inline formulas?
 - **Stretched symbols as outlines.** Slices under clips left seams in Firefox. Is there a way to have outlines without seams?
 - **Other builds.** It has been tested with the Guile/Qt build only. S7, Vue and the browser version need to be built and tested before a merge into `upsilon_texmacs`.
