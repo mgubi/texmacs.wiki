@@ -96,7 +96,7 @@ The PR is audited by fresh agents until an audit finds nothing. Each defect foun
   - lines left blank by an interrupted repaint;
   - clicks beyond a wrapped row.
   - inlay hints: room put after their character instead of before, clicks next to a hint, and the order of the text of a printed file.
-  - around a block nested in markup (papyrus): Up and Down skipped it, a click left of a line went before it, and the cursor after it was at the right margin; the places before and after it are now inside the block's box.
+  - around a block nested in markup (papyrus): Up and Down skipped it, a click left of a line went before it, and the cursor after it was at the right margin; the places before and after it are now inside the block's box. Later audits found selections across an end of the block, a QED after it, an empty last line, and places at the same spot (the end of the last line and after the block), which the box now tells apart as a line of text does.
 - **The tag:** in the first version, most of the defects came from the tag itself:
   - the cursor started before the block, so what was typed went outside it;
   - the Focus menu of source files;
