@@ -76,7 +76,7 @@ What is left: in paper mode, mostly the linear passes of the page breaker when t
 
 - **The paragraph after a block** inside a document is about a pixel higher in papyrus mode. The block is one tall box for the page layout, and fixing this would add a level to all its box paths.
 - **A block is not aligned** by the paragraph mode (centred or right): its lines start at the left margin, as in an editor of code. In paper mode, the cursor after such a block is then at the right margin.
-- **Text before a block** ("Proof.", the left part of a `surround`), in papyrus mode, shares the block's line: it pushes the block right, and Up and Down from the paragraphs around go to it instead of into the block.
+- **A block nested in markup** (a `with`, a `surround`, a proof), in papyrus mode, is one box in the line of its paragraph, with the places before and after it at the two ends of that line: the cursor after the block is on its last line but at the right margin, Up and Down from the paragraphs around skip it, and a click at the left end of a line goes before it. Moving those places into the block's box was tried and dropped: it needs the exact rules a line of text uses to tell apart places at the same spot, and its approximations left the cursor stuck or skipping places.
 - **A line doesn't change the environment** of the lines after it.
 - **A document whose lines hold paragraphs** (a document nested in a line) is typeset as paragraphs: a line of code is one row, and its paragraphs couldn't wrap.
 
@@ -96,7 +96,7 @@ The PR is audited by fresh agents until an audit finds nothing. Each defect foun
   - lines left blank by an interrupted repaint;
   - clicks beyond a wrapped row.
   - inlay hints: room put after their character instead of before, clicks next to a hint, and the order of the text of a printed file.
-  - around a block nested in markup (papyrus): Up and Down skipped it, a click left of a line went before it, and the cursor after it was at the right margin; the places before and after it are now inside the block's box. Later audits found selections across an end of the block, a QED after it, an empty last line, and places at the same spot (the end of the last line and after the block), which the box now tells apart as a line of text does.
+  - around a block nested in markup (papyrus): Up and Down skipped it, a click left of a line went before it, and the cursor after it was at the right margin; the places before and after it are now inside the block's box. Later audits found selections across an end of the block, a QED after it, an empty last line, and places at the same spot (the end of the last line and after the block), which the box told apart only approximately; the box was then removed, and these places are back in the line of the paragraph.
 - **The tag:** in the first version, most of the defects came from the tag itself:
   - the cursor started before the block, so what was typed went outside it;
   - the Focus menu of source files;
