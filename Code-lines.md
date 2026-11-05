@@ -76,6 +76,7 @@ What is left: in paper mode, mostly the linear passes of the page breaker when t
 
 - **The paragraph after a block** inside a document is about a pixel higher in papyrus mode. The block is one tall box for the page layout, and fixing this would add a level to all its box paths.
 - **The cursor just after a block nested in markup** (papyrus mode) is on the baseline of its last line, but at the right margin: the block is one box as wide as the page. In paper mode it is after the text, as after paragraphs.
+- **A block is not aligned** by the paragraph mode (centred or right): its lines start at the left margin, as in an editor of code.
 - **A line doesn't change the environment** of the lines after it.
 - **A document whose lines hold paragraphs** (a document nested in a line) is typeset as paragraphs: a line of code is one row, and its paragraphs couldn't wrap.
 
