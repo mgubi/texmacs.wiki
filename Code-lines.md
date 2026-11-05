@@ -36,7 +36,7 @@ Since the tree is the same, the lines of a source file are its body, as without 
 | Colours | languages with states at the starts of lines (prog languages, C++ without tree-sitter) use a lexer of the block which keeps those states; the others, tree-sitter included, are asked for the colours of the line when it is drawn |
 | Soft line breaks | long lines wrap at the width of the page, after a space when there is one |
 | Markup in a line | strong, em, colours, math, images...: the line is typeset by the concater and put on the grid; option `code-tall-objects` = `shrink` scales a tall object to the height of a row (clicks, cursor and selections scaled too) |
-| Language servers | semantic colours and inlay hints through `typeset_layered_string`, folds through `code_line_fold_state` (hidden lines take no room, the line before ends with "..."; not when printing) |
+| Language servers | semantic colours and inlay hints drawn by the box itself, as the syntax colours, only for the visible lines: a key costs the same with or without a server; folds through `code_line_fold_state` (hidden lines take no room, the line before ends with "..."; not when printing) |
 | Tabs and control characters | in source files, kept as `<#9>` and `<#x>` and saved byte for byte; tabs stop every `prog-tab-width` characters and show as a small arrow; Format > Source code > Show invisible characters also shows spaces, line ends and control characters (texts are imported as before, their tabs as spaces) |
 | Export | unchanged: the converters see the document of lines, as without the block |
 
